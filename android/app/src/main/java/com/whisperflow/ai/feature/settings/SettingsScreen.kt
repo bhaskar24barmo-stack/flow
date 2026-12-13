@@ -66,9 +66,11 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val s by vm.settings.collectAsState()
     val dataStatus by vm.dataStatus.collectAsState()
+    val ttsVoices by vm.availableVoices.collectAsState()
     val characterEntries = remember(context) { CharacterManifestLoader.loadFromAssets(context) }
     var sizeDraft by remember(s.characterSizeDp) { mutableFloatStateOf(s.characterSizeDp.toFloat()) }
     var opacityDraft by remember(s.avatarOpacity) { mutableFloatStateOf(s.avatarOpacity) }
+    var ttsSpeedDraft by remember(s.ttsSpeed) { mutableFloatStateOf(s.ttsSpeed) }
     var customPkg by remember { mutableStateOf("") }
     var pkgError by remember { mutableStateOf<String?>(null) }
     var showAppPicker by remember { mutableStateOf(false) }
@@ -104,6 +106,56 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
                     checked = s.voiceRepliesEnabled,
                     onCheckedChange = { vm.save(s.copy(voiceRepliesEnabled = it)) },
                 )
+            }
+            Spacer(Modifier.height(8.dp))
+            DropdownSetting(
+                label = "TTS language",
+                options = listOf(
+                    "English (India)" to "en-IN",
+                    "English (US)" to "en-US",
+                    "Hindi" to "hi-IN",
+                ),
+                selected = s.ttsLanguageTag,
+                onSelect = { vm.save(s.copy(ttsLanguageTag = it)) }
+            )
+            Spacer(Modifier.height(6.dp))
+            val voiceOptions = listOf("System Default" to "") + ttsVoices.map { it to it }
+            DropdownSetting(
+                label = "TTS voice",
+                options = voiceOptions,
+                selected = s.ttsVoiceName,
+                onSelect = { vm.save(s.copy(ttsVoiceName = it)) }
+            )
+            Spacer(Modifier.height(6.dp))
+            Text("TTS speed: ${"%.2f".format(ttsSpeedDraft)}x")
+            Slider(
+                value = ttsSpeedDraft,
+                onValueChange = { ttsSpeedDraft = it },
+                onValueChangeFinished = { vm.save(s.copy(ttsSpeed = ttsSpeedDraft.coerceIn(0.75f, 1.5f))) },
+                valueRange = 0.75f..1.5f
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text("Hands-free Talk mode")
+                    Text(
+                        "Off by default. When on during Talk mode, re-arms the mic after each reply with a visible mic indicator & 1-tap Stop.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = s.handsFreeTalkEnabled,
+                    onCheckedChange = { vm.save(s.copy(handsFreeTalkEnabled = it)) },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = vm::clearConversationHistory) {
+                Text("Clear conversation history")
             }
             Spacer(Modifier.height(8.dp))
             Row(

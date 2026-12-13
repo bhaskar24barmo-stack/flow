@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.whisperflow.ai.BuildConfig
 import com.whisperflow.ai.core.diagnostics.CrashReporter
+import com.whisperflow.ai.core.voice.SpeechSpeaker
 import com.whisperflow.ai.data.CloudSyncPort
 import com.whisperflow.ai.data.DataExportHelper
 import com.whisperflow.ai.data.SettingsRepository
+import com.whisperflow.ai.data.db.ChatDao
 import com.whisperflow.ai.model.AppSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -25,10 +27,18 @@ class SettingsViewModel @Inject constructor(
     private val repo: SettingsRepository,
     private val cloudSync: CloudSyncPort,
     private val dataExportHelper: DataExportHelper,
+    private val chatDao: ChatDao,
+    private val speechSpeaker: SpeechSpeaker,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = repo.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    val availableVoices: StateFlow<List<String>> = speechSpeaker.availableVoices
+
+    init {
+        speechSpeaker.warmUpVoices()
+    }
 
     private val _dataStatus = MutableStateFlow<String?>(null)
     val dataStatus: StateFlow<String?> = _dataStatus.asStateFlow()
@@ -57,6 +67,13 @@ class SettingsViewModel @Inject constructor(
             }.onFailure { err ->
                 _dataStatus.value = "Export failed: ${err.message}"
             }
+        }
+    }
+
+    fun clearConversationHistory() {
+        viewModelScope.launch {
+            chatDao.clearAllConversations()
+            _dataStatus.value = "Local conversation history cleared."
         }
     }
 

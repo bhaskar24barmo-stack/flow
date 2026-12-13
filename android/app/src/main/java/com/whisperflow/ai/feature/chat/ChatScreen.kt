@@ -149,6 +149,11 @@ fun ChatScreen(
                         Text("Stop TTS")
                     }
                 }
+                if (state.conversations.isNotEmpty()) {
+                    TextButton(onClick = vm::clearAllHistory) {
+                        Text("Clear")
+                    }
+                }
                 OutlinedButton(
                     onClick = vm::startNewConversation,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),

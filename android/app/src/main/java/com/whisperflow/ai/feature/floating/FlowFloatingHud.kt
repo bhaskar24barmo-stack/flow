@@ -10,21 +10,30 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -358,6 +367,172 @@ fun LiveTranscriptPill(
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/**
+ * Compact floating voice-conversation ("Talk mode") bubble displayed beside the avatar
+ * while listening, streaming AI replies, and speaking via Text-to-Speech.
+ */
+@Composable
+fun TalkReplyBubble(
+    userPrompt: String,
+    replyText: String,
+    statusMessage: String,
+    isListening: Boolean,
+    isThinking: Boolean,
+    isSpeaking: Boolean,
+    handsFreeEnabled: Boolean,
+    onSpeakAgain: () -> Unit,
+    onStopVoice: () -> Unit,
+    onToggleHandsFree: () -> Unit,
+    onCloseTalk: () -> Unit,
+) {
+    WhisperFlowTheme {
+        val shape = RoundedCornerShape(20.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Brush.linearGradient(listOf(Color(0xF5110920), Color(0xF51F123A))))
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        if (isListening && handsFreeEnabled) listOf(Color(0xFFFF4D6D), WfBlue)
+                        else listOf(WfViolet.copy(alpha = 0.8f), WfBlue.copy(alpha = 0.7f))
+                    ),
+                    shape = shape,
+                )
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Flowba Talk",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    if (handsFreeEnabled) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (isListening) Color(0x44FF4D6D) else Color(0x2838BDF8))
+                                .border(1.dp, if (isListening) Color(0xFFFF4D6D) else WfBlue, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (isListening) "MIC ON · Hands-free" else "Hands-free",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = onCloseTalk, modifier = Modifier.size(26.dp)) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Exit Talk mode",
+                        tint = Color(0xFFB8A9D9),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            if (userPrompt.isNotBlank()) {
+                Text(
+                    text = "You: $userPrompt",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WfBlue,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 42.dp, max = 140.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x660B0614))
+                    .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                    .padding(10.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = replyText.ifBlank {
+                        when {
+                            isListening -> "Listening… speak naturally"
+                            isThinking -> "Flowba is thinking…"
+                            else -> "Hold the avatar to talk 1-to-1 with Flowba."
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (replyText.isBlank()) Color(0xFFB8A9D9) else Color.White,
+                )
+            }
+
+            if (statusMessage.isNotBlank()) {
+                Text(
+                    text = statusMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFC4B5FD),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isSpeaking) {
+                    Button(
+                        onClick = onStopVoice,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Text("Stop Voice", style = MaterialTheme.typography.labelSmall)
+                    }
+                } else {
+                    Button(
+                        onClick = onSpeakAgain,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Text(if (isListening) "Stop Mic" else "Speak", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                OutlinedButton(
+                    onClick = onToggleHandsFree,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.height(32.dp),
+                ) {
+                    Text(
+                        if (handsFreeEnabled) "Hands-free ON" else "Hands-free OFF",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = onCloseTalk,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.height(32.dp),
+                ) {
+                    Text("End", style = MaterialTheme.typography.labelSmall)
+                }
+            }
         }
     }
 }

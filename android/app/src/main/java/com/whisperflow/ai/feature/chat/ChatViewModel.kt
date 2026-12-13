@@ -246,7 +246,12 @@ class ChatViewModel @Inject constructor(
 
                             val settings = latestSettings.value
                             if (settings.voiceRepliesEnabled) {
-                                speaker.speak(finalReply, settings.speechLanguage)
+                                speaker.speak(
+                                    finalReply,
+                                    localeTag = settings.ttsLanguageTag,
+                                    speed = settings.ttsSpeed,
+                                    voiceName = settings.ttsVoiceName,
+                                )
                             }
                             if (settings.cloudSyncEnabled) {
                                 chatDao.getConversation(convId)?.let { conv ->
@@ -290,7 +295,22 @@ class ChatViewModel @Inject constructor(
     }
 
     fun speakText(text: String) {
-        speaker.speak(text, latestSettings.value.speechLanguage)
+        val settings = latestSettings.value
+        speaker.speak(
+            text,
+            localeTag = settings.ttsLanguageTag,
+            speed = settings.ttsSpeed,
+            voiceName = settings.ttsVoiceName,
+        )
+    }
+
+    fun clearAllHistory() {
+        cancelStreaming()
+        viewModelScope.launch {
+            chatDao.clearAllConversations()
+            activeConversationId.value = null
+            statusBanner.value = "Local conversation history cleared."
+        }
     }
 
     fun stopSpeaking() {

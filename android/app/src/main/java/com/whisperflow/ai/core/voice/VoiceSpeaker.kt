@@ -15,13 +15,29 @@ import javax.inject.Singleton
 
 interface SpeechSpeaker {
     val isSpeaking: StateFlow<Boolean>
+    val ttsError: StateFlow<String?>
+        get() = EMPTY_ERROR
+    val availableVoices: StateFlow<List<String>>
+        get() = EMPTY_VOICES
+
     fun speak(text: String, localeTag: String? = null)
+    fun speak(text: String, localeTag: String? = null, speed: Float = 1.0f, voiceName: String = "") {
+        speak(text, localeTag)
+    }
+
+    fun warmUpVoices() {}
     fun stop()
+
+    private companion object {
+        val EMPTY_ERROR = MutableStateFlow<String?>(null)
+        val EMPTY_VOICES = MutableStateFlow<List<String>>(emptyList())
+    }
 }
 
 /**
- * Lifecycle-safe wrapper around Android [TextToSpeech] for optional AI voice replies.
- * Exposes [isSpeaking] so the floating character can animate [com.whisperflow.ai.model.CharacterState.Speaking].
+ * Lifecycle-safe wrapper around Android [TextToSpeech] for AI voice replies and Talk mode.
+ * Exposes [isSpeaking], [ttsError] (when TTS is missing), and [availableVoices], and supports
+ * customizable speed (`0.75f..1.5f`), voice name, and English / Hindi locale selection.
  */
 @Singleton
 class VoiceSpeaker @Inject constructor(
@@ -33,27 +49,55 @@ class VoiceSpeaker @Inject constructor(
     private var initializing = false
     private var pendingText: String? = null
     private var pendingLocaleTag: String? = null
+    private var pendingSpeed: Float = 1.0f
+    private var pendingVoiceName: String = ""
 
     private val _isSpeaking = MutableStateFlow(false)
     override val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
+    private val _ttsError = MutableStateFlow<String?>(null)
+    override val ttsError: StateFlow<String?> = _ttsError.asStateFlow()
+
+    private val _availableVoices = MutableStateFlow<List<String>>(emptyList())
+    override val availableVoices: StateFlow<List<String>> = _availableVoices.asStateFlow()
+
+    override fun warmUpVoices() {
+        synchronized(lock) {
+            if (tts == null && !initializing) {
+                initEngineLocked()
+            } else if (ready) {
+                refreshVoicesLocked()
+            }
+        }
+    }
+
     override fun speak(text: String, localeTag: String?) {
+        speak(text, localeTag, speed = 1.0f, voiceName = "")
+    }
+
+    override fun speak(text: String, localeTag: String?, speed: Float, voiceName: String) {
         val cleaned = text.trim()
         if (cleaned.isEmpty()) return
+        val clampedSpeed = speed.coerceIn(0.75f, 1.5f)
 
         synchronized(lock) {
+            _ttsError.value = null
             if (tts == null && !initializing) {
                 pendingText = cleaned
                 pendingLocaleTag = localeTag
+                pendingSpeed = clampedSpeed
+                pendingVoiceName = voiceName
                 initEngineLocked()
                 return
             }
             if (!ready) {
                 pendingText = cleaned
                 pendingLocaleTag = localeTag
+                pendingSpeed = clampedSpeed
+                pendingVoiceName = voiceName
                 return
             }
-            speakNowLocked(cleaned, localeTag)
+            speakNowLocked(cleaned, localeTag, clampedSpeed, voiceName)
         }
     }
 
@@ -89,6 +133,8 @@ class VoiceSpeaker @Inject constructor(
                     initializing = false
                     if (status == TextToSpeech.SUCCESS) {
                         ready = true
+                        _ttsError.value = null
+                        refreshVoicesLocked()
                         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) {
                                 _isSpeaking.value = true
@@ -101,10 +147,12 @@ class VoiceSpeaker @Inject constructor(
                             @Deprecated("Deprecated in Java")
                             override fun onError(utteranceId: String?) {
                                 _isSpeaking.value = false
+                                _ttsError.value = "Text-to-Speech playback failed."
                             }
 
                             override fun onError(utteranceId: String?, errorCode: Int) {
                                 _isSpeaking.value = false
+                                _ttsError.value = "Text-to-Speech error ($errorCode)."
                             }
 
                             override fun onStop(utteranceId: String?, interrupted: Boolean) {
@@ -113,16 +161,19 @@ class VoiceSpeaker @Inject constructor(
                         })
                         val nextText = pendingText
                         val nextLocale = pendingLocaleTag
+                        val nextSpeed = pendingSpeed
+                        val nextVoice = pendingVoiceName
                         pendingText = null
                         pendingLocaleTag = null
                         if (!nextText.isNullOrBlank()) {
-                            speakNowLocked(nextText, nextLocale)
+                            speakNowLocked(nextText, nextLocale, nextSpeed, nextVoice)
                         }
                     } else {
                         AppLogger.w(TAG, "TextToSpeech init failed with status=$status")
                         ready = false
                         pendingText = null
                         _isSpeaking.value = false
+                        _ttsError.value = "Text-to-Speech engine missing or disabled on this phone."
                     }
                 }
             }
@@ -130,13 +181,38 @@ class VoiceSpeaker @Inject constructor(
             initializing = false
             ready = false
             AppLogger.w(TAG, "TextToSpeech unavailable on device", err)
+            _ttsError.value = "Text-to-Speech unavailable on this device."
         }
     }
 
-    private fun speakNowLocked(text: String, localeTag: String?) {
+    private fun refreshVoicesLocked() {
+        val voices = runCatching {
+            tts?.voices
+                ?.filter {
+                    val lang = it.locale?.language?.lowercase().orEmpty()
+                    lang == "en" || lang == "hi"
+                }
+                ?.map { it.name }
+                ?.distinct()
+                ?.sorted()
+                ?.take(25)
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        _availableVoices.value = voices
+    }
+
+    private fun speakNowLocked(text: String, localeTag: String?, speed: Float, voiceName: String) {
         val engine = tts ?: return
+        engine.setSpeechRate(speed.coerceIn(0.75f, 1.5f))
+        if (voiceName.isNotBlank()) {
+            val match = runCatching { engine.voices?.firstOrNull { it.name == voiceName } }.getOrNull()
+            if (match != null) {
+                engine.voice = match
+            }
+        }
         if (!localeTag.isNullOrBlank()) {
-            val locale = Locale.forLanguageTag(localeTag)
+            val resolvedTag = if (localeTag.equals("auto", ignoreCase = true)) "en-IN" else localeTag
+            val locale = Locale.forLanguageTag(resolvedTag)
             val langResult = engine.setLanguage(locale)
             if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
                 engine.language = Locale.getDefault()
@@ -147,6 +223,7 @@ class VoiceSpeaker @Inject constructor(
         val res = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (res != TextToSpeech.SUCCESS) {
             _isSpeaking.value = false
+            _ttsError.value = "Text-to-Speech failed to start."
         }
     }
 

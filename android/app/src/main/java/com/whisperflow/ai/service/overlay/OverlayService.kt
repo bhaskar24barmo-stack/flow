@@ -48,6 +48,7 @@ import com.whisperflow.ai.MainActivity
 import com.whisperflow.ai.core.ai.AiRepository
 import com.whisperflow.ai.core.ai.DictationPostProcessor
 import com.whisperflow.ai.core.ai.RewriteMode
+import com.whisperflow.ai.core.ai.VoiceConversationCoordinator
 import com.whisperflow.ai.core.auth.AuthRepository
 import com.whisperflow.ai.core.design.Skins
 import com.whisperflow.ai.core.diagnostics.AppLogger
@@ -77,6 +78,7 @@ import com.whisperflow.ai.feature.floating.FlowFloatingPill
 import com.whisperflow.ai.feature.floating.FlowStatus
 import com.whisperflow.ai.feature.floating.LiveTranscriptPill
 import com.whisperflow.ai.feature.floating.QuickActionMenu
+import com.whisperflow.ai.feature.floating.TalkReplyBubble
 import com.whisperflow.ai.feature.operator.PhoneOperatorActivity
 import com.whisperflow.ai.feature.screen.ScreenIntelligenceActivity
 import com.whisperflow.ai.model.AppSettings
@@ -119,6 +121,7 @@ class OverlayService : Service() {
     @Inject lateinit var textInserter: TextInserter
     @Inject lateinit var aiRepository: AiRepository
     @Inject lateinit var postProcessor: DictationPostProcessor
+    @Inject lateinit var talkCoordinator: VoiceConversationCoordinator
     @Inject lateinit var speechToText: SpeechToText
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var cloudSyncRepository: CloudSyncRepository
@@ -152,6 +155,9 @@ class OverlayService : Service() {
     private var liveTranscriptParams: WindowManager.LayoutParams? = null
     private var liveTranscriptView: ComposeView? = null
 
+    private var talkParams: WindowManager.LayoutParams? = null
+    private var talkView: ComposeView? = null
+
     private var starting = false
 
     private val characterState = MutableStateFlow(CharacterState.Idle)
@@ -168,6 +174,11 @@ class OverlayService : Service() {
     private val minimizedState = MutableStateFlow(false)
     private val pausedState = MutableStateFlow(false)
     private val sensitiveHiddenState = MutableStateFlow(false)
+    private val talkModeActive = MutableStateFlow(false)
+    private val talkPromptText = MutableStateFlow("")
+    private val talkReplyText = MutableStateFlow("")
+    private val talkStatusText = MutableStateFlow("")
+    private var lastStopWasBargeIn = false
     private var characterEntries: List<CharacterEntry> = emptyList()
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -250,13 +261,41 @@ class OverlayService : Service() {
 
     private fun observeSpeakingState() {
         scope.launch {
+            var wasSpeaking = false
             voiceSpeaker.isSpeaking.collect { speaking ->
                 if (speaking) {
+                    wasSpeaking = true
                     if (characterState.value != CharacterState.Listening) {
                         characterState.value = CharacterState.Speaking
                     }
-                } else if (characterState.value == CharacterState.Speaking) {
-                    characterState.value = CharacterState.Idle
+                } else {
+                    if (characterState.value == CharacterState.Speaking) {
+                        characterState.value = CharacterState.Idle
+                    }
+                    if (wasSpeaking) {
+                        wasSpeaking = false
+                        val bargeIn = lastStopWasBargeIn
+                        lastStopWasBargeIn = false
+                        if (!bargeIn &&
+                            talkModeActive.value &&
+                            settingsState.value.handsFreeTalkEnabled &&
+                            !pausedState.value &&
+                            !sensitiveHiddenState.value &&
+                            !dictating
+                        ) {
+                            delay(450)
+                            if (talkModeActive.value && settingsState.value.handsFreeTalkEnabled && !dictating) {
+                                beginDictation()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        scope.launch {
+            voiceSpeaker.ttsError.collect { err ->
+                if (!err.isNullOrBlank()) {
+                    if (talkModeActive.value) talkStatusText.value = err else toast(err)
                 }
             }
         }
@@ -272,6 +311,7 @@ class OverlayService : Service() {
                 voiceSpeaker.stop()
                 dictating = false
                 dismissLiveTranscriptWindow()
+                dismissTalkWindow()
                 dismissQuickMenu()
                 dismissBubble()
                 scope.launch {
@@ -289,6 +329,7 @@ class OverlayService : Service() {
                 voiceSpeaker.stop()
                 dictating = false
                 dismissLiveTranscriptWindow()
+                dismissTalkWindow()
                 dismissQuickMenu()
                 dismissBubble()
                 applyAvatarVisibility()
@@ -665,7 +706,7 @@ class OverlayService : Service() {
                             hasAccessibilityFeatures = com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES,
                             onTalk = {
                                 dismissQuickMenu()
-                                openApp(openChat = true)
+                                startTalkMode()
                             },
                             onDictate = {
                                 dismissQuickMenu()
@@ -955,7 +996,12 @@ class OverlayService : Service() {
                         statusMessage = "Summarized with Flow AI ✨",
                     )
                     if (s.voiceRepliesEnabled) {
-                        voiceSpeaker.speak(summary, s.speechLanguage)
+                        voiceSpeaker.speak(
+                            summary,
+                            localeTag = s.ttsLanguageTag,
+                            speed = s.ttsSpeed,
+                            voiceName = s.ttsVoiceName,
+                        )
                     } else {
                         characterState.value = CharacterState.Idle
                     }
@@ -974,10 +1020,18 @@ class OverlayService : Service() {
     private fun onBubbleSpeak() {
         val text = bubbleDraft.value.draftText
         if (text.isBlank()) return
+        val s = settingsState.value
         if (voiceSpeaker.isSpeaking.value) {
+            lastStopWasBargeIn = true
             voiceSpeaker.stop()
         } else {
-            voiceSpeaker.speak(text, settingsState.value.speechLanguage)
+            lastStopWasBargeIn = false
+            voiceSpeaker.speak(
+                text,
+                localeTag = s.ttsLanguageTag,
+                speed = s.ttsSpeed,
+                voiceName = s.ttsVoiceName,
+            )
         }
     }
 
@@ -1032,7 +1086,10 @@ class OverlayService : Service() {
                     holding -> endDictation(cancelled)
                     dragging -> snapToEdge()
                     !cancelled && minimizedState.value -> toggleMinimized(false)
-                    !cancelled && voiceSpeaker.isSpeaking.value -> voiceSpeaker.stop()
+                    !cancelled && voiceSpeaker.isSpeaking.value -> {
+                        lastStopWasBargeIn = true
+                        voiceSpeaker.stop()
+                    }
                     !cancelled && dictating -> endDictation(cancelled = false)
                     !cancelled -> toggleQuickMenu()
                 }
@@ -1139,6 +1196,10 @@ class OverlayService : Service() {
 
     private fun handleResult(raw: String) {
         processingJob?.cancel()
+        if (talkModeActive.value) {
+            handleTalkResult(raw)
+            return
+        }
         processingJob = scope.launch {
             characterState.value = CharacterState.Thinking
             flowStatus.value = FlowStatus.Transcribing
@@ -1185,6 +1246,150 @@ class OverlayService : Service() {
                 showBubbleWindow()
             }
         }
+    }
+
+    private fun startTalkMode() {
+        dismissQuickMenu()
+        dismissBubble()
+        talkModeActive.value = true
+        talkPromptText.value = ""
+        talkReplyText.value = ""
+        talkStatusText.value = if (aiRepository.unavailableReason() != null) {
+            "Sign in inside Settings to talk with Flowba AI."
+        } else {
+            "Hold the avatar to talk 1-to-1"
+        }
+        showTalkWindow()
+        if (aiRepository.isCloudReady()) {
+            beginDictation()
+        }
+    }
+
+    private fun handleTalkResult(raw: String) {
+        val prompt = TextCleaner.clean(raw)
+        processingJob = scope.launch {
+            dismissLiveTranscriptWindow()
+            if (prompt.isBlank()) {
+                showErrorState(SttError.EmptyResult.userMessage)
+                return@launch
+            }
+            talkPromptText.value = prompt
+            talkReplyText.value = ""
+            talkStatusText.value = "Flowba is thinking…"
+            characterState.value = CharacterState.Thinking
+            flowStatus.value = FlowStatus.Transcribing
+            showTalkWindow()
+
+            val s = settingsState.value
+            val result = talkCoordinator.sendTurn(prompt, s) { delta ->
+                talkReplyText.value = delta
+            }
+            result
+                .onSuccess { reply ->
+                    talkReplyText.value = reply
+                    talkStatusText.value = ""
+                    showDoneState()
+                    if (s.voiceRepliesEnabled || talkModeActive.value) {
+                        lastStopWasBargeIn = false
+                        voiceSpeaker.speak(
+                            reply,
+                            localeTag = s.ttsLanguageTag,
+                            speed = s.ttsSpeed,
+                            voiceName = s.ttsVoiceName,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    val msg = err.message ?: "Talk request failed"
+                    talkStatusText.value = msg
+                    showErrorState(msg)
+                }
+        }
+    }
+
+    private fun showTalkWindow() {
+        val charLp = params ?: return
+        val m = resources.displayMetrics
+        val margin = dp(12)
+        val talkW = (m.widthPixels - margin * 2).coerceAtMost(dp(330))
+
+        if (talkView == null) {
+            val lp = WindowManager.LayoutParams(
+                talkW,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+            }
+            talkParams = lp
+            val compose = ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setViewTreeLifecycleOwner(owner)
+                setViewTreeSavedStateRegistryOwner(owner)
+                setViewTreeViewModelStoreOwner(owner)
+                setContent {
+                    val active by talkModeActive.collectAsState()
+                    val prompt by talkPromptText.collectAsState()
+                    val reply by talkReplyText.collectAsState()
+                    val status by talkStatusText.collectAsState()
+                    val st by characterState.collectAsState()
+                    val cfg by settingsState.collectAsState()
+                    if (active) {
+                        TalkReplyBubble(
+                            userPrompt = prompt,
+                            replyText = reply,
+                            statusMessage = status,
+                            isListening = dictating && st == CharacterState.Listening,
+                            isThinking = st == CharacterState.Thinking,
+                            isSpeaking = st == CharacterState.Speaking,
+                            handsFreeEnabled = cfg.handsFreeTalkEnabled,
+                            onSpeakAgain = {
+                                if (dictating) endDictation(cancelled = false) else beginDictation()
+                            },
+                            onStopVoice = {
+                                lastStopWasBargeIn = true
+                                voiceSpeaker.stop()
+                            },
+                            onToggleHandsFree = {
+                                val next = !cfg.handsFreeTalkEnabled
+                                scope.launch { settingsRepository.setHandsFreeTalkEnabled(next) }
+                            },
+                            onCloseTalk = ::dismissTalkWindow,
+                        )
+                    }
+                }
+            }
+            talkView = compose
+            computeOverlayWindowCoords(lp, charLp, talkW, approxHeightDp = 240)
+            runCatching {
+                windowManager.addView(compose, lp)
+            }.onFailure {
+                AppLogger.w(TAG, "Failed to add Talk reply bubble", it)
+                talkView = null
+                talkParams = null
+                talkModeActive.value = false
+            }
+        } else {
+            val v = talkView ?: return
+            val lp = talkParams ?: return
+            lp.width = talkW
+            computeOverlayWindowCoords(lp, charLp, talkW, approxHeightDp = 240)
+            runCatching { windowManager.updateViewLayout(v, lp) }
+        }
+    }
+
+    private fun dismissTalkWindow() {
+        talkModeActive.value = false
+        lastStopWasBargeIn = true
+        voiceSpeaker.stop()
+        if (dictating) endDictation(cancelled = true)
+        talkView?.let { v -> runCatching { windowManager.removeView(v) } }
+        talkView = null
+        talkParams = null
     }
 
     private fun showDoneState() {
@@ -1406,6 +1611,7 @@ class OverlayService : Service() {
             if (sensitive) {
                 dismissQuickMenu()
                 dismissLiveTranscriptWindow()
+                dismissTalkWindow()
             }
             applyAvatarVisibility()
         }
@@ -1666,6 +1872,7 @@ class OverlayService : Service() {
         voiceSpeaker.release()
         runCatching { unregisterReceiver(screenReceiver) }
         dismissLiveTranscriptWindow()
+        dismissTalkWindow()
         dismissQuickMenu()
         hideBubbleWindowOnly()
         rootView?.let { runCatching { windowManager.removeView(it) } }
