@@ -1,0 +1,70 @@
+# WhisperFlow AI — Supabase Local Development Configuration
+# Reference: https://supabase.com/docs/guides/local-development/cli/config
+#
+# Notes:
+# - Never commit real secrets here. Reference environment variables via `env(VAR_NAME)`
+#   and define them in `supabase/.env` (gitignored).
+# - Supabase CLI v3+ uses `[local_smtp]` instead of `[inbucket]` for local mail capture
+#   (Mailpit runs by default on http://127.0.0.1:54324 even when omitted).
+
+project_id = "whisperflow-ai"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+api_url = "http://127.0.0.1"
+
+[auth]
+enabled = true
+# Primary web / backend URL (Next.js App Router on Vercel / local dev)
+site_url = "http://127.0.0.1:3000"
+# Allowed redirect URLs for web + Android deep link callbacks
+additional_redirect_urls = [
+  "https://127.0.0.1:3000",
+  "http://localhost:3000",
+  "com.whisperflow.ai://auth/callback"
+]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+# Keep anonymous sign-ins disabled so `authenticated` always maps to a real user
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+# Require email verification / OTP confirmation before issuing a session
+enable_confirmations = true
+# 6-digit numeric Email OTP (captured locally in Mailpit at http://127.0.0.1:54324)
+otp_length = 6
+otp_expiry = 3600
+max_frequency = "1s"
+
+# Google OAuth Provider
+# To enable Google Sign-In locally:
+# 1. Create `supabase/.env` with:
+#      SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID="your-client-id.apps.googleusercontent.com"
+#      SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET="your-client-secret"
+# 2. Set `enabled = true` below (kept false by default so `supabase start` works
+#    before Google OAuth credentials are provisioned).
+# 3. Add http://127.0.0.1:54321/auth/v1/callback to Authorized redirect URIs
+#    in Google Cloud Console.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+redirect_uri = ""
+skip_nonce_check = false
