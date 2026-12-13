@@ -3,6 +3,7 @@ import { AppError } from "@/lib/errors";
 import { AnthropicProvider } from "./anthropic";
 import { GeminiProvider } from "./gemini";
 import { OpenAiProvider } from "./openai";
+import { OpenRouterProvider } from "./openrouter";
 import type { LlmProvider } from "./types";
 
 type ProviderFactory = () => LlmProvider;
@@ -11,6 +12,7 @@ const PROVIDER_REGISTRY: Record<string, ProviderFactory> = {
   gemini: () => new GeminiProvider(),
   openai: () => new OpenAiProvider(),
   anthropic: () => new AnthropicProvider(),
+  openrouter: () => new OpenRouterProvider(),
 };
 
 export function getSupportedProviders(): string[] {

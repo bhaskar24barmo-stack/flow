@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnthropicProvider } from "@/lib/ai/anthropic";
 import { GeminiProvider } from "@/lib/ai/gemini";
 import { OpenAiProvider } from "@/lib/ai/openai";
+import { OpenRouterProvider } from "@/lib/ai/openrouter";
 import { getConfiguredAiClient, resolveProvider } from "@/lib/ai/registry";
 import { getAiRuntimeConfig } from "@/lib/config";
 
@@ -156,6 +157,40 @@ describe("AI Provider abstraction and implementations", () => {
       if (chunk.type === "delta") deltas.push(chunk.text);
     }
     expect(deltas.join("")).toBe("Hi there");
+  });
+
+  it("calls OpenRouter generate endpoint cleanly with OPENROUTER_API_KEY", async () => {
+    process.env.AI_PROVIDER = "openrouter";
+    process.env.AI_MODEL = "google/gemini-2.5-flash";
+    process.env.OPENROUTER_API_KEY = "sk-or-test-key";
+    process.env.NEXT_PUBLIC_APP_URL = "https://whisperflow-ai.vercel.app";
+
+    const { provider, config } = getConfiguredAiClient();
+    expect(provider).toBeInstanceOf(OpenRouterProvider);
+    expect(provider.name).toBe("openrouter");
+    expect(config.model).toBe("google/gemini-2.5-flash");
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "OpenRouter output" } }],
+          usage: { prompt_tokens: 9, completion_tokens: 5 },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const res = await provider.generate({
+      model: config.model,
+      messages: [{ role: "user", content: "Hello" }],
+      timeoutMs: 5000,
+    });
+    expect(res.text).toBe("OpenRouter output");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://openrouter.ai/api/v1/chat/completions");
+    const headers = init?.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer sk-or-test-key");
+    expect(headers["X-Title"]).toBe("WhisperFlow AI");
   });
 
   it("calls Anthropic generate and stream endpoints cleanly", async () => {
