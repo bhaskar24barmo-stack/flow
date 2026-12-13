@@ -14,7 +14,7 @@ const INSTALL_STEPS = [
   {
     title: "1. Download & Install the APK",
     detail:
-      "Tap Download APK below. When Android prompts, allow your browser or file manager to install unknown apps, then tap Install.",
+      "Tap Download APK below (or grab the latest CI artifact from GitHub Actions). When Android prompts, allow your browser or file manager to install unknown apps, then tap Install.",
   },
   {
     title: "2. Android 13+ Users: Allow Restricted Settings",
@@ -23,19 +23,19 @@ const INSTALL_STEPS = [
     highlight: true,
   },
   {
-    title: "3. Grant Core Permissions",
+    title: "3. Grant Core Permissions & Optional Fallback Keyboard",
     detail:
-      "Open WhisperFlow AI and grant Microphone (for hold-to-talk), Display over other apps (for the floating orb), and Notifications (for the foreground mic indicator).",
+      "Open WhisperFlow AI and grant Microphone (hold-to-talk), Display over other apps (floating orb), and Notifications (visible mic indicator & Stop & Turn Off kill switch). Optionally enable WhisperFlow Voice Keyboard in Input Method settings as a fallback.",
   },
   {
     title: "4. Enable WhisperFlow Accessibility Service",
     detail:
-      "Tap Enable under Accessibility inside WhisperFlow, read the disclosure, and toggle WhisperFlow AI ON. This is used solely to insert your dictated text into focused fields (skipping password fields).",
+      "Tap Enable under Accessibility inside WhisperFlow, read the disclosure, and toggle WhisperFlow AI ON. It acts only on explicit hold-to-talk or opt-in Screen AI gestures and always skips password fields and blocklisted banking apps.",
   },
   {
-    title: "5. Optional: Battery Optimization",
+    title: "5. Optional: Battery Optimization & Autostart",
     detail:
-      "On Samsung, Xiaomi, Oppo, Vivo, or Realme devices, set WhisperFlow AI battery usage to Unrestricted so the floating orb is not killed in the background.",
+      "On Samsung, Xiaomi (MIUI/HyperOS), Oppo, Vivo, or Realme devices, set WhisperFlow AI battery usage to Unrestricted (and enable Autostart / background pop-up windows where available) so the floating orb is not killed in standby.",
   },
 ];
 
@@ -52,8 +52,8 @@ export default async function DownloadPage() {
           Download WhisperFlow AI
         </h1>
         <p className="mt-4 text-base leading-relaxed text-slate-300">
-          Get the latest signed Android release directly from GitHub Releases and follow the
-          quick setup guide below.
+          Get the latest Android APK directly from GitHub Releases and follow the quick physical
+          device setup guide below.
         </p>
       </div>
 
@@ -73,7 +73,7 @@ export default async function DownloadPage() {
               </span>
               {release.isFallback && (
                 <span className="rounded-md border border-amber-400/30 bg-amber-500/10 px-2.5 py-0.5 text-xs text-amber-200">
-                  Preview metadata (check GitHub Releases for latest binary)
+                  Release build publishing — check Releases or CI Artifacts
                 </span>
               )}
             </div>
@@ -109,7 +109,15 @@ export default async function DownloadPage() {
               rel="noopener noreferrer"
               className="btn-secondary"
             >
-              View Release Notes
+              View Releases
+            </a>
+            <a
+              href={release.actionsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary"
+            >
+              CI Artifacts
             </a>
           </div>
         </div>

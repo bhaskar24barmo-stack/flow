@@ -7,6 +7,7 @@ export interface ReleaseInfo {
   apkSizeBytes: number | null;
   downloadUrl: string;
   releasePageUrl: string;
+  actionsUrl: string;
   isFallback: boolean;
 }
 
@@ -26,29 +27,32 @@ interface GitHubLatestReleaseResponse {
 }
 
 export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
-  const repo = process.env.GITHUB_REPO?.trim() || "whisperflow-ai/WhisperFlowAI";
+  const repo = process.env.GITHUB_REPO?.trim() || "bhaskar24barmo-stack/flow";
   const configuredReleasesUrl = process.env.NEXT_PUBLIC_GITHUB_RELEASES_URL?.trim();
-  const fallbackReleaseUrl =
+  const releasesPageUrl = `https://github.com/${repo}/releases`;
+  const actionsUrl = `https://github.com/${repo}/actions/workflows/android-ci.yml`;
+  const fallbackDownloadUrl =
     configuredReleasesUrl && configuredReleasesUrl.startsWith("https://")
       ? configuredReleasesUrl
-      : `https://github.com/${repo}/releases`;
+      : releasesPageUrl;
 
   const fallback: ReleaseInfo = {
-    version: "v1.0.0-beta",
-    tagName: "v1.0.0-beta",
+    version: "v0.1.0-beta",
+    tagName: "v0.1.0-beta",
     publishedAt: null,
     releaseNotes:
-      "Phase 1 MVP: Floating animated assistant, hold-to-talk dictation into any app via Accessibility Service (with clipboard fallback), on-device ML Kit translation, and password-field privacy protection.",
-    apkName: "whisperflow-ai-v1-universal.apk",
+      "WhisperFlow AI Beta (V1–V4): Floating 3D/2D orb with visible MIC badge, hold-to-talk dictation, edit-before-insert bubble, fallback voice keyboard (IME), on-device ML Kit translation, Cloud AI Chat & Rewrite, opt-in Screen Intelligence with local redaction, confirmation-gated Phone Operator, and per-app banking/password blocklist.",
+    apkName: "whisperflow-ai-v0.1.0-beta.apk",
     apkSizeBytes: null,
-    downloadUrl: fallbackReleaseUrl,
-    releasePageUrl: fallbackReleaseUrl,
+    downloadUrl: fallbackDownloadUrl,
+    releasePageUrl: releasesPageUrl,
+    actionsUrl,
     isFallback: true,
   };
 
   try {
     const res = await fetch(
-      `https://api.github.com/repos/${repo}/releases/latest`,
+      `https://api.github.com/repos/${repo}/releases?per_page=5`,
       {
         headers: {
           Accept: "application/vnd.github+json",
@@ -63,7 +67,16 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
       return fallback;
     }
 
-    const data = (await res.json()) as GitHubLatestReleaseResponse;
+    const releases = (await res.json()) as GitHubLatestReleaseResponse[];
+    const data =
+      releases.find((r) =>
+        (r.assets ?? []).some((a) => a.name?.toLowerCase().endsWith(".apk"))
+      ) ?? releases[0];
+
+    if (!data) {
+      return fallback;
+    }
+
     const apkAsset = (data.assets ?? []).find((asset) =>
       asset.name?.toLowerCase().endsWith(".apk")
     );
@@ -79,9 +92,10 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
       apkName: apkAsset?.name ?? null,
       apkSizeBytes: typeof apkAsset?.size === "number" ? apkAsset.size : null,
       downloadUrl:
-        apkAsset?.browser_download_url || data.html_url || fallbackReleaseUrl,
-      releasePageUrl: data.html_url || fallbackReleaseUrl,
-      isFallback: false,
+        apkAsset?.browser_download_url || data.html_url || fallbackDownloadUrl,
+      releasePageUrl: data.html_url || releasesPageUrl,
+      actionsUrl,
+      isFallback: !apkAsset,
     };
   } catch {
     return fallback;

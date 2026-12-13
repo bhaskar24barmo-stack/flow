@@ -1,0 +1,65 @@
+name: Publish Beta APK Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0-beta)'
+        required: true
+        default: 'v0.1.0-beta'
+
+permissions:
+  contents: write
+
+jobs:
+  publish-beta-apk:
+    name: Build & Publish Beta APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configure Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x android/gradlew
+
+      - name: Build beta debug APK
+        working-directory: android
+        env:
+          WHISPERFLOW_BACKEND_URL: ${{ vars.WHISPERFLOW_BACKEND_URL || 'https://whisperflow-ai.vercel.app' }}
+          WHISPERFLOW_SUPABASE_URL: ${{ vars.WHISPERFLOW_SUPABASE_URL || 'https://vjjiczvkbeoepykcdtgw.supabase.co' }}
+          WHISPERFLOW_SUPABASE_ANON_KEY: ${{ vars.WHISPERFLOW_SUPABASE_ANON_KEY || '' }}
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK filename
+        id: pkg
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          OUT="android/app/build/outputs/apk/debug/whisperflow-ai-${TAG}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk_path=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: WhisperFlow AI ${{ steps.pkg.outputs.tag }}
+          prerelease: false
+          generate_release_notes: true
+          files: ${{ steps.pkg.outputs.apk_path }}
