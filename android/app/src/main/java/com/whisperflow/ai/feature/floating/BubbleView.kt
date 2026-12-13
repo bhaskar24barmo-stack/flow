@@ -51,10 +51,12 @@ import com.whisperflow.ai.core.design.WhisperFlowTheme
 import com.whisperflow.ai.model.Languages
 
 private val BUBBLE_REWRITE_MODES = listOf(
+    RewriteMode.POLISH,
     RewriteMode.GRAMMAR,
     RewriteMode.FORMAL,
     RewriteMode.CASUAL,
     RewriteMode.SHORTER,
+    RewriteMode.LONGER,
 )
 
 /**
@@ -77,6 +79,7 @@ fun BubbleView(
     onEdit: () -> Unit,
     onTranslate: () -> Unit,
     onRewrite: (RewriteMode) -> Unit,
+    onSummarize: () -> Unit = {},
     onClean: () -> Unit,
     onSpeak: (() -> Unit)? = null,
     onCancel: () -> Unit,
@@ -105,7 +108,7 @@ fun BubbleView(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Preview",
+                    text = "Flow Output",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
@@ -273,6 +276,15 @@ fun BubbleView(
                 }
 
                 OutlinedButton(
+                    onClick = { onRewrite(RewriteMode.POLISH) },
+                    enabled = !isRewriting && !isTranslating,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Text("AI Polish ✨", style = MaterialTheme.typography.labelMedium)
+                }
+
+                OutlinedButton(
                     onClick = {
                         showRewriteModes = !showRewriteModes
                         if (showRewriteModes) showLanguagePicker = false
@@ -285,7 +297,16 @@ fun BubbleView(
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(4.dp))
                     }
-                    Text("Rewrite ▾", style = MaterialTheme.typography.labelMedium)
+                    Text("Tone ▾", style = MaterialTheme.typography.labelMedium)
+                }
+
+                OutlinedButton(
+                    onClick = onSummarize,
+                    enabled = !isRewriting && !isTranslating,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Text("Summarize", style = MaterialTheme.typography.labelMedium)
                 }
 
                 OutlinedButton(

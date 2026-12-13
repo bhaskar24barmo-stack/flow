@@ -23,6 +23,8 @@ class AppSettingsTest {
         assertEquals(Blocklist.DEFAULT_PACKAGES, d.blockedPackages)
         assertFalse(d.voiceRepliesEnabled)
         assertFalse(d.cloudSyncEnabled)
+        assertTrue(d.aiPolishEnabled)
+        assertTrue(d.useGroqWhisper)
     }
 
     @Test fun settingsCodecRoundTripPreservesAllFields() {
@@ -40,6 +42,8 @@ class AppSettingsTest {
             blockedPackages = setOf("com.custom.app"),
             voiceRepliesEnabled = true,
             cloudSyncEnabled = true,
+            aiPolishEnabled = false,
+            useGroqWhisper = false,
         )
         val map = SettingsCodec.toMap(custom)
         val restored = SettingsCodec.fromMap(map)

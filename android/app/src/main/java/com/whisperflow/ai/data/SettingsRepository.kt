@@ -48,6 +48,8 @@ class SettingsRepository @Inject constructor(
         val screenConsented = booleanPreferencesKey(SettingsCodec.KEY_SCREEN_CONSENTED)
         val operatorA11yConsented = booleanPreferencesKey(SettingsCodec.KEY_OPERATOR_A11Y_CONSENTED)
         val crashReporting = booleanPreferencesKey(SettingsCodec.KEY_CRASH_REPORTING)
+        val aiPolish = booleanPreferencesKey(SettingsCodec.KEY_AI_POLISH)
+        val useGroqWhisper = booleanPreferencesKey(SettingsCodec.KEY_USE_GROQ_WHISPER)
     }
 
     override val settings: Flow<AppSettings> = context.dataStore.data
@@ -73,6 +75,8 @@ class SettingsRepository @Inject constructor(
                     SettingsCodec.KEY_SCREEN_CONSENTED to p[K.screenConsented],
                     SettingsCodec.KEY_OPERATOR_A11Y_CONSENTED to p[K.operatorA11yConsented],
                     SettingsCodec.KEY_CRASH_REPORTING to p[K.crashReporting],
+                    SettingsCodec.KEY_AI_POLISH to p[K.aiPolish],
+                    SettingsCodec.KEY_USE_GROQ_WHISPER to p[K.useGroqWhisper],
                 )
             )
         }
@@ -96,7 +100,13 @@ class SettingsRepository @Inject constructor(
             it[K.screenConsented] = s.screenIntelligenceConsented
             it[K.operatorA11yConsented] = s.operatorA11yFallbackConsented
             it[K.crashReporting] = s.crashReportingEnabled
+            it[K.aiPolish] = s.aiPolishEnabled
+            it[K.useGroqWhisper] = s.useGroqWhisper
         }
+    }
+
+    suspend fun setAiPolishEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[K.aiPolish] = enabled }
     }
 
     suspend fun setScreenIntelligenceConsented(consented: Boolean) {

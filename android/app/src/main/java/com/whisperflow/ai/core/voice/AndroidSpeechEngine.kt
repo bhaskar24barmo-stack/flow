@@ -108,8 +108,13 @@ class AndroidSpeechEngine(private val context: Context) : SpeechEngine {
     override fun release() = cancel()
 
     private fun buildIntent(languageTag: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        val resolvedTag = if (languageTag.isBlank() || languageTag.equals("auto", ignoreCase = true)) {
+            java.util.Locale.getDefault().toLanguageTag()
+        } else {
+            languageTag
+        }
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, resolvedTag)
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)

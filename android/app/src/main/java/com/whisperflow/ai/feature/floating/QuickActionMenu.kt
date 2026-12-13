@@ -64,13 +64,13 @@ fun QuickActionMenu(
             ) {
                 Column {
                     Text(
-                        text = "WhisperFlow Quick Actions",
+                        text = "Flow Quick Actions",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                     )
                     Text(
-                        text = if (isSignedIn) "Cloud AI ready · Hold orb to talk" else "Offline mode · Hold orb to talk",
+                        text = if (isSignedIn) "OpenRouter AI ready · Tap pill to talk" else "Sign in for AI · Tap pill to talk",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -166,7 +166,7 @@ fun QuickActionMenu(
                     .fillMaxWidth()
                     .height(34.dp),
             ) {
-                Text("Open App", style = MaterialTheme.typography.labelMedium)
+                Text("Open Flow", style = MaterialTheme.typography.labelMedium)
             }
             Spacer(Modifier.height(0.dp))
         }

@@ -1,15 +1,15 @@
 <resources>
-    <string name="app_name">WhisperFlow AI</string>
-    <string name="accessibility_description">Lets WhisperFlow type your dictated text into the text field you are using. It never reads password fields and only acts when you hold the floating assistant.</string>
-    <string name="ime_name">WhisperFlow Voice Keyboard</string>
-    <string name="ime_subtype_voice">Voice Dictation</string>
-    <string name="ime_status_ready">Ready — hold or tap mic to dictate</string>
+    <string name="app_name">Flowba AI</string>
+    <string name="accessibility_description">Lets Flowba AI type your dictated text into the focused text field. It never reads password fields and only acts when you hold or trigger dictation.</string>
+    <string name="ime_name">Flowba AI Keyboard</string>
+    <string name="ime_subtype_voice">Flowba Voice Dictation</string>
+    <string name="ime_status_ready">Flowba AI ready — hold or tap mic to speak</string>
     <string name="ime_status_password_blocked">Skipped: password field</string>
     <string name="ime_status_app_blocked">Skipped: app is in blocklist</string>
-    <string name="ime_mic_idle">Hold or Tap to Dictate</string>
+    <string name="ime_mic_idle">Hold or Tap to Speak</string>
     <string name="ime_mic_listening">Listening… release or tap</string>
-    <string name="ime_mic_tap_stop">Listening… tap to stop</string>
-    <string name="ime_mic_processing">Processing…</string>
+    <string name="ime_mic_tap_stop">Listening… tap to finish</string>
+    <string name="ime_mic_processing">Transcribing &amp; polishing…</string>
     <string name="ime_switch_keyboard">Keyboard</string>
     <string name="ime_key_backspace">⌫</string>
     <string name="ime_key_space">Space</string>

@@ -12,7 +12,7 @@ import javax.inject.Singleton
 /** On-device language detection + translation (ML Kit). Models download once, then work offline. */
 @Singleton
 class TranslationManager @Inject constructor() {
-    private val identifier = LanguageIdentification.getClient()
+    private val identifier by lazy { LanguageIdentification.getClient() }
     private val translators = mutableMapOf<String, Translator>()
 
     /** Returns a base language code like "hi" or null if undetermined. */

@@ -154,7 +154,10 @@ private fun AppRoot(
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
-                0 -> DashboardScreen()
+                0 -> DashboardScreen(
+                    onOpenSettings = { tab = 3 },
+                    onOpenChat = { tab = 1 },
+                )
                 1 -> ChatScreen()
                 2 -> HistoryScreen()
                 3 -> SettingsScreen()

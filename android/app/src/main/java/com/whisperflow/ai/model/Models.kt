@@ -18,9 +18,11 @@ object Languages {
         LanguageOption("English (India)", "en-IN", "en"),
         LanguageOption("English (US)", "en-US", "en"),
         LanguageOption("Hindi", "hi-IN", "hi"),
+        LanguageOption("Bengali", "bn-IN", "bn"),
         LanguageOption("Telugu", "te-IN", "te"),
         LanguageOption("Tamil", "ta-IN", "ta"),
         LanguageOption("Kannada", "kn-IN", "kn"),
+        LanguageOption("Auto-detect", "auto", "en"),
     )
 
     /** Translation target choices. */
@@ -61,6 +63,8 @@ data class AppSettings(
     val screenIntelligenceConsented: Boolean = false,
     val operatorA11yFallbackConsented: Boolean = false,
     val crashReportingEnabled: Boolean = false,
+    val aiPolishEnabled: Boolean = true,
+    val useGroqWhisper: Boolean = true,
 )
 
 /**
@@ -86,6 +90,8 @@ object SettingsCodec {
     const val KEY_SCREEN_CONSENTED = "screen_intelligence_consented"
     const val KEY_OPERATOR_A11Y_CONSENTED = "operator_a11y_consented"
     const val KEY_CRASH_REPORTING = "crash_reporting_enabled"
+    const val KEY_AI_POLISH = "ai_polish_enabled"
+    const val KEY_USE_GROQ_WHISPER = "use_groq_whisper"
 
     fun toMap(s: AppSettings): Map<String, Any> = mapOf(
         KEY_SPEECH to s.speechLanguage,
@@ -106,6 +112,8 @@ object SettingsCodec {
         KEY_SCREEN_CONSENTED to s.screenIntelligenceConsented,
         KEY_OPERATOR_A11Y_CONSENTED to s.operatorA11yFallbackConsented,
         KEY_CRASH_REPORTING to s.crashReportingEnabled,
+        KEY_AI_POLISH to s.aiPolishEnabled,
+        KEY_USE_GROQ_WHISPER to s.useGroqWhisper,
     )
 
     fun fromMap(values: Map<String, Any?>): AppSettings {
@@ -131,6 +139,8 @@ object SettingsCodec {
             screenIntelligenceConsented = values[KEY_SCREEN_CONSENTED] as? Boolean ?: d.screenIntelligenceConsented,
             operatorA11yFallbackConsented = values[KEY_OPERATOR_A11Y_CONSENTED] as? Boolean ?: d.operatorA11yFallbackConsented,
             crashReportingEnabled = values[KEY_CRASH_REPORTING] as? Boolean ?: d.crashReportingEnabled,
+            aiPolishEnabled = values[KEY_AI_POLISH] as? Boolean ?: d.aiPolishEnabled,
+            useGroqWhisper = values[KEY_USE_GROQ_WHISPER] as? Boolean ?: d.useGroqWhisper,
         )
     }
 }

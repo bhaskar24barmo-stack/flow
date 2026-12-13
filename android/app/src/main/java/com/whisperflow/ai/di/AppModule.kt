@@ -16,7 +16,9 @@ import com.whisperflow.ai.core.auth.SupabaseAuthClient
 import com.whisperflow.ai.core.auth.TokenStore
 import com.whisperflow.ai.core.text.AppTextInserter
 import com.whisperflow.ai.core.text.TextInserter
+import com.whisperflow.ai.core.voice.BackendGroqSpeechToText
 import com.whisperflow.ai.core.voice.SpeechSpeaker
+import com.whisperflow.ai.core.voice.SpeechToText
 import com.whisperflow.ai.core.voice.VoiceSpeaker
 import com.whisperflow.ai.data.CloudSyncPort
 import com.whisperflow.ai.data.CloudSyncRepository
@@ -124,6 +126,10 @@ abstract class AppBindsModule {
     @Binds
     @Singleton
     abstract fun bindSpeechSpeaker(impl: VoiceSpeaker): SpeechSpeaker
+
+    @Binds
+    @Singleton
+    abstract fun bindSpeechToText(impl: BackendGroqSpeechToText): SpeechToText
 
     @Binds
     @Singleton

@@ -43,6 +43,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.whisperflow.ai.MainActivity
 import com.whisperflow.ai.core.ai.AiRepository
+import com.whisperflow.ai.core.ai.DictationPostProcessor
 import com.whisperflow.ai.core.ai.RewriteMode
 import com.whisperflow.ai.core.auth.AuthRepository
 import com.whisperflow.ai.core.design.Skins
@@ -54,9 +55,13 @@ import com.whisperflow.ai.core.text.TextCleaner
 import com.whisperflow.ai.core.text.TextInserter
 import com.whisperflow.ai.core.translate.TranslationManager
 import com.whisperflow.ai.core.voice.AndroidSpeechEngine
+import com.whisperflow.ai.core.voice.GroqSpeechEngine
 import com.whisperflow.ai.core.voice.SpeechEngine
 import com.whisperflow.ai.core.voice.SpeechError
+import com.whisperflow.ai.core.voice.SpeechToText
+import com.whisperflow.ai.core.voice.SttError
 import com.whisperflow.ai.core.voice.VoiceSpeaker
+import com.whisperflow.ai.core.voice.WavAudioCaptureAdapter
 import com.whisperflow.ai.data.CloudSyncRepository
 import com.whisperflow.ai.data.SettingsRepository
 import com.whisperflow.ai.data.db.DictationDao
@@ -65,7 +70,9 @@ import com.whisperflow.ai.feature.floating.BubbleEditActivity
 import com.whisperflow.ai.feature.floating.BubbleView
 import com.whisperflow.ai.feature.floating.CharacterEntry
 import com.whisperflow.ai.feature.floating.CharacterManifestLoader
-import com.whisperflow.ai.feature.floating.CharacterView
+import com.whisperflow.ai.feature.floating.FlowFloatingPill
+import com.whisperflow.ai.feature.floating.FlowStatus
+import com.whisperflow.ai.feature.floating.LiveTranscriptPill
 import com.whisperflow.ai.feature.floating.QuickActionMenu
 import com.whisperflow.ai.feature.operator.PhoneOperatorActivity
 import com.whisperflow.ai.feature.screen.ScreenIntelligenceActivity
@@ -108,6 +115,8 @@ class OverlayService : Service() {
     @Inject lateinit var translationManager: TranslationManager
     @Inject lateinit var textInserter: TextInserter
     @Inject lateinit var aiRepository: AiRepository
+    @Inject lateinit var postProcessor: DictationPostProcessor
+    @Inject lateinit var speechToText: SpeechToText
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var cloudSyncRepository: CloudSyncRepository
     @Inject lateinit var voiceSpeaker: VoiceSpeaker
@@ -137,14 +146,21 @@ class OverlayService : Service() {
     private var quickMenuParams: WindowManager.LayoutParams? = null
     private var quickMenuView: ComposeView? = null
 
+    private var liveTranscriptParams: WindowManager.LayoutParams? = null
+    private var liveTranscriptView: ComposeView? = null
+
     private var starting = false
 
     private val characterState = MutableStateFlow(CharacterState.Idle)
+    private val flowStatus = MutableStateFlow(FlowStatus.Idle)
     private val audioLevel = MutableStateFlow(0f)
     private val walking = MutableStateFlow(false)
     private val settingsState = MutableStateFlow(AppSettings())
     private val bubbleDraft = MutableStateFlow(BubbleDraft())
     private val quickMenuVisible = MutableStateFlow(false)
+    private val liveTranscriptVisible = MutableStateFlow(false)
+    private val partialSpeechText = MutableStateFlow("")
+    private val liveStageMessage = MutableStateFlow("Listening…")
     private val screenOffState = MutableStateFlow(false)
     private var characterEntries: List<CharacterEntry> = emptyList()
 
@@ -174,6 +190,7 @@ class OverlayService : Service() {
     private var dragging = false
     private var holding = false
     private var dictating = false
+    private var statusResetJob: Job? = null
     private val longPress = Runnable {
         if (!dragging && !dictating && processingJob?.isActive != true) {
             holding = true
@@ -188,7 +205,21 @@ class OverlayService : Service() {
         owner.create()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         touchSlop = ViewConfiguration.get(this).scaledTouchSlop
-        engine = AndroidSpeechEngine(applicationContext)
+        engine = GroqSpeechEngine(
+            recorder = WavAudioCaptureAdapter(applicationContext),
+            speechToText = speechToText,
+            fallbackEngine = AndroidSpeechEngine(applicationContext),
+            scope = scope,
+            shouldUseCloud = { settingsState.value.useGroqWhisper && aiRepository.isCloudReady() },
+            isOnline = { GroqSpeechEngine.isDeviceOnline(applicationContext) },
+            onTranscribingState = { transcribing ->
+                if (transcribing) {
+                    characterState.value = CharacterState.Thinking
+                    flowStatus.value = FlowStatus.Transcribing
+                    liveStageMessage.value = "Transcribing with Groq Whisper…"
+                }
+            },
+        )
         characterEntries = CharacterManifestLoader.loadFromAssets(applicationContext)
         registerScreenReceiver()
         createNotificationChannels()
@@ -227,9 +258,11 @@ class OverlayService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 AppLogger.i(TAG, "Kill switch triggered (ACTION_STOP)")
+                statusResetJob?.cancel()
                 engine.cancel()
                 voiceSpeaker.stop()
                 dictating = false
+                dismissLiveTranscriptWindow()
                 dismissQuickMenu()
                 dismissBubble()
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -322,10 +355,10 @@ class OverlayService : Service() {
 
     private fun addOverlay() {
         val s = settingsState.value
-        val size = dp(s.characterSizeDp)
-        val (maxX, maxY) = bounds(size)
+        val (pillW, pillH) = pillDimensions(s.characterSizeDp)
+        val (maxX, maxY) = bounds(pillW, pillH)
         val lp = WindowManager.LayoutParams(
-            size, size,
+            pillW, pillH,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -343,19 +376,23 @@ class OverlayService : Service() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val st by characterState.collectAsState()
+                val fs by flowStatus.collectAsState()
                 val lvl by audioLevel.collectAsState()
                 val walk by walking.collectAsState()
                 val cfg by settingsState.collectAsState()
+                val session by authRepository.session.collectAsState()
                 val isScreenOff by screenOffState.collectAsState()
                 val entry = CharacterManifestLoader.findById(characterEntries, cfg.selectedCharacterId)
-                CharacterView(
+                FlowFloatingPill(
                     state = st,
+                    flowStatus = fs,
                     level = lvl,
                     walking = walk,
                     skin = Skins.get(cfg.skin),
                     use3d = cfg.renderer3dEnabled,
                     characterEntry = entry,
                     screenOff = isScreenOff,
+                    aiReady = cfg.aiPolishEnabled && session != null && aiRepository.unavailableReason() == null,
                     onFallbackTo2d = { reason ->
                         AppLogger.w(TAG, "Falling back to 2D renderer: $reason")
                         toast("3D character unavailable on this GPU; using 2D mode")
@@ -387,11 +424,11 @@ class OverlayService : Service() {
                 val old = settingsState.value
                 settingsState.value = s
                 val lp = params ?: return@collect
-                val size = dp(s.characterSizeDp)
-                if (lp.width != size) {
-                    lp.width = size
-                    lp.height = size
-                    val (maxX, maxY) = bounds(size)
+                val (pillW, pillH) = pillDimensions(s.characterSizeDp)
+                if (lp.width != pillW || lp.height != pillH) {
+                    lp.width = pillW
+                    lp.height = pillH
+                    val (maxX, maxY) = bounds(pillW, pillH)
                     lp.x = lp.x.coerceIn(0, maxX)
                     lp.y = lp.y.coerceIn(0, maxY)
                     updateLayout()
@@ -404,12 +441,13 @@ class OverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val lp = params ?: return
-        val (maxX, maxY) = bounds(lp.width)
+        val (maxX, maxY) = bounds(lp.width, lp.height)
         lp.x = lp.x.coerceIn(0, maxX)
         lp.y = lp.y.coerceIn(0, maxY)
         updateLayout()
         if (bubbleView != null) positionBubbleWindow()
         if (quickMenuView != null) positionQuickMenuWindow()
+        if (liveTranscriptView != null) positionLiveTranscriptWindow()
     }
 
     private fun updateLayout() {
@@ -466,6 +504,7 @@ class OverlayService : Service() {
                             onEdit = ::onBubbleEdit,
                             onTranslate = ::onBubbleTranslate,
                             onRewrite = ::onBubbleRewrite,
+                            onSummarize = ::onBubbleSummarize,
                             onClean = ::onBubbleClean,
                             onSpeak = ::onBubbleSpeak,
                             onCancel = ::dismissBubble,
@@ -744,27 +783,46 @@ class OverlayService : Service() {
         val s = settingsState.value
         translateJob?.cancel()
         translateJob = scope.launch {
-            bubbleDraft.value = current.copy(isTranslating = true, statusMessage = "Translating...")
+            bubbleDraft.value = current.copy(isTranslating = true, statusMessage = "Translating…")
             val source = translationManager.detect(current.draftText)
                 ?: Languages.bySpeechTag(s.speechLanguage).mlKitCode
-            translationManager.translate(current.draftText, source, s.targetLanguage)
-                .onSuccess { translated ->
-                    val targetName = Languages.targets.firstOrNull { it.mlKitCode == s.targetLanguage }?.label
-                        ?: s.targetLanguage
-                    bubbleDraft.value = bubbleDraft.value.copy(
-                        draftText = translated,
-                        translatedTo = s.targetLanguage,
-                        isTranslating = false,
-                        statusMessage = "Translated to $targetName",
-                    )
-                }
-                .onFailure { err ->
-                    AppLogger.w(TAG, "Bubble translation failed", err)
-                    bubbleDraft.value = bubbleDraft.value.copy(
-                        isTranslating = false,
-                        statusMessage = "Translation unavailable (needs one-time model download)",
-                    )
-                }
+            val mlResult = translationManager.translate(current.draftText, source, s.targetLanguage)
+            if (mlResult.isSuccess) {
+                val translated = mlResult.getOrThrow()
+                val targetName = Languages.targets.firstOrNull { it.mlKitCode == s.targetLanguage }?.label
+                    ?: s.targetLanguage
+                bubbleDraft.value = bubbleDraft.value.copy(
+                    draftText = translated,
+                    translatedTo = s.targetLanguage,
+                    isTranslating = false,
+                    statusMessage = "Translated to $targetName",
+                )
+            } else if (aiRepository.isCloudReady()) {
+                val targetName = Languages.targets.firstOrNull { it.mlKitCode == s.targetLanguage }?.label
+                    ?: s.targetLanguage
+                aiRepository.translate(current.draftText, source = null, target = targetName)
+                    .onSuccess { translated ->
+                        bubbleDraft.value = bubbleDraft.value.copy(
+                            draftText = translated,
+                            translatedTo = s.targetLanguage,
+                            isTranslating = false,
+                            statusMessage = "Translated via OpenRouter AI → $targetName",
+                        )
+                    }
+                    .onFailure { err ->
+                        AppLogger.w(TAG, "Cloud translation fallback failed", err)
+                        bubbleDraft.value = bubbleDraft.value.copy(
+                            isTranslating = false,
+                            statusMessage = err.message ?: "Translation unavailable",
+                        )
+                    }
+            } else {
+                AppLogger.w(TAG, "Bubble translation failed", mlResult.exceptionOrNull())
+                bubbleDraft.value = bubbleDraft.value.copy(
+                    isTranslating = false,
+                    statusMessage = "Translation unavailable offline (download model or sign in)",
+                )
+            }
         }
     }
 
@@ -804,6 +862,47 @@ class OverlayService : Service() {
                     bubbleDraft.value = bubbleDraft.value.copy(
                         isRewriting = false,
                         statusMessage = err.message ?: "Cloud AI rewrite failed",
+                    )
+                }
+        }
+    }
+
+    private fun onBubbleSummarize() {
+        val current = bubbleDraft.value
+        if (current.isRewriting || current.isTranslating || current.draftText.isBlank()) return
+        val unavailable = aiRepository.unavailableReason()
+        if (unavailable != null) {
+            bubbleDraft.value = current.copy(statusMessage = unavailable)
+            return
+        }
+
+        val s = settingsState.value
+        rewriteJob?.cancel()
+        rewriteJob = scope.launch {
+            characterState.value = CharacterState.Thinking
+            bubbleDraft.value = current.copy(
+                isRewriting = true,
+                statusMessage = "Summarizing with OpenRouter AI…",
+            )
+            aiRepository.summarize(current.draftText)
+                .onSuccess { summary ->
+                    bubbleDraft.value = bubbleDraft.value.copy(
+                        draftText = summary,
+                        isRewriting = false,
+                        statusMessage = "Summarized with Flow AI ✨",
+                    )
+                    if (s.voiceRepliesEnabled) {
+                        voiceSpeaker.speak(summary, s.speechLanguage)
+                    } else {
+                        characterState.value = CharacterState.Idle
+                    }
+                }
+                .onFailure { err ->
+                    AppLogger.w(TAG, "Bubble summarize failed", err)
+                    characterState.value = CharacterState.Idle
+                    bubbleDraft.value = bubbleDraft.value.copy(
+                        isRewriting = false,
+                        statusMessage = err.message ?: "Cloud AI summarize failed",
                     )
                 }
         }
@@ -855,22 +954,25 @@ class OverlayService : Service() {
                     ui.removeCallbacks(longPress)
                 }
                 if (dragging) {
-                    val (maxX, maxY) = bounds(lp.width)
+                    val (maxX, maxY) = bounds(lp.width, lp.height)
                     lp.x = (downParamX + dx).roundToInt().coerceIn(0, maxX)
                     lp.y = (downParamY + dy).roundToInt().coerceIn(0, maxY)
                     updateLayout()
+                    if (liveTranscriptView != null) positionLiveTranscriptWindow()
                 }
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 ui.removeCallbacks(longPress)
                 val cancelled = e.actionMasked == MotionEvent.ACTION_CANCEL
+                val tappedMenuZone = (e.rawX - lp.x) >= (lp.width - dp(40))
                 when {
                     holding -> endDictation(cancelled)
                     dragging -> snapToEdge()
                     !cancelled && dictating -> endDictation(cancelled = false)
                     !cancelled && voiceSpeaker.isSpeaking.value -> voiceSpeaker.stop()
-                    !cancelled -> toggleQuickMenu()
+                    !cancelled && tappedMenuZone -> toggleQuickMenu()
+                    !cancelled -> beginDictation()
                 }
                 holding = false
                 dragging = false
@@ -915,28 +1017,40 @@ class OverlayService : Service() {
             openApp()
             return
         }
+        statusResetJob?.cancel()
         dismissQuickMenu()
         dismissBubble()
         voiceSpeaker.stop()
         rootView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         characterState.value = CharacterState.Listening
+        flowStatus.value = FlowStatus.Listening
+        partialSpeechText.value = ""
+        val s = settingsState.value
+        val useGroq = s.useGroqWhisper && aiRepository.isCloudReady() && GroqSpeechEngine.isDeviceOnline(applicationContext)
+        liveStageMessage.value = if (useGroq) "Listening (Groq Whisper)…" else "Listening (Device)…"
+        liveTranscriptVisible.value = true
+        showLiveTranscriptWindow()
         dictating = true
-        engine.start(settingsState.value.speechLanguage, object : SpeechEngine.Listener {
+        engine.start(s.speechLanguage, object : SpeechEngine.Listener {
             override fun onLevel(level: Float) {
                 audioLevel.value = level
+            }
+
+            override fun onPartial(text: String) {
+                partialSpeechText.value = text
             }
 
             override fun onFinal(text: String) {
                 audioLevel.value = 0f
                 dictating = false
+                partialSpeechText.value = text
                 handleResult(text)
             }
 
             override fun onError(error: SpeechError) {
                 audioLevel.value = 0f
                 dictating = false
-                characterState.value = CharacterState.Idle
-                toast(error.userMessage)
+                showErrorState(error.userMessage)
                 if (error.needsForegroundRecovery) {
                     showRecoveryNotification(error.userMessage)
                 }
@@ -946,13 +1060,17 @@ class OverlayService : Service() {
 
     private fun endDictation(cancelled: Boolean) {
         if (!dictating) return
+        dictating = false
+        audioLevel.value = 0f
         if (cancelled) {
             engine.cancel()
-            dictating = false
-            audioLevel.value = 0f
+            dismissLiveTranscriptWindow()
             characterState.value = CharacterState.Idle
+            flowStatus.value = FlowStatus.Idle
         } else {
             characterState.value = CharacterState.Thinking
+            flowStatus.value = FlowStatus.Transcribing
+            liveStageMessage.value = "Finalizing speech…"
             engine.stopAndFinalize()
         }
     }
@@ -961,50 +1079,158 @@ class OverlayService : Service() {
         processingJob?.cancel()
         processingJob = scope.launch {
             characterState.value = CharacterState.Thinking
+            flowStatus.value = FlowStatus.Transcribing
             val s = settingsState.value
-            var text = TextCleaner.clean(raw)
-            var translatedTo: String? = null
-            var translateFailed = false
-
-            if (s.translateEnabled) {
-                val source = translationManager.detect(text) ?: Languages.bySpeechTag(s.speechLanguage).mlKitCode
-                translationManager.translate(text, source, s.targetLanguage)
-                    .onSuccess {
-                        text = it
-                        translatedTo = s.targetLanguage
-                    }
-                    .onFailure {
-                        translateFailed = true
-                        AppLogger.w(TAG, "Translation failed", it)
-                        toast("Translation unavailable (needs a one-time model download). Using original.")
-                    }
+            val processed = postProcessor.process(raw = raw, settings = s) { stage ->
+                liveStageMessage.value = stage
+            }
+            dismissLiveTranscriptWindow()
+            val text = processed.finalText
+            if (text.isBlank()) {
+                showErrorState(SttError.EmptyResult.userMessage)
+                return@launch
             }
 
             if (s.autoInsert) {
-                insertAndRecord(raw = raw, finalText = text, translatedTo = translatedTo, settings = s)
-                characterState.value = CharacterState.Idle
+                insertAndRecord(
+                    raw = raw,
+                    finalText = text,
+                    translatedTo = processed.translatedTo,
+                    settings = s,
+                )
+                showDoneState()
             } else {
                 val status = when {
-                    translatedTo != null -> {
-                        val targetLabel = Languages.targets.firstOrNull { it.mlKitCode == translatedTo }?.label
-                            ?: translatedTo
-                        "Translated to $targetLabel"
+                    processed.translatedTo != null -> {
+                        val targetLabel = Languages.targets.firstOrNull { it.mlKitCode == processed.translatedTo }?.label
+                            ?: processed.translatedTo
+                        if (processed.usedAiPolish) "AI Polished ✨ → $targetLabel" else "Translated to $targetLabel"
                     }
-                    translateFailed -> "Translation unavailable; showing original"
+                    processed.usedAiPolish -> "Polished by OpenRouter AI ✨"
+                    processed.translateFailed -> "Translation unavailable; showing text"
+                    processed.aiStatusNote != null -> processed.aiStatusNote
                     else -> null
                 }
                 bubbleDraft.value = BubbleDraft(
                     rawText = raw,
                     draftText = text,
-                    translatedTo = translatedTo,
+                    translatedTo = processed.translatedTo,
                     isTranslating = false,
                     statusMessage = status,
                     visible = true,
                 )
-                characterState.value = CharacterState.Idle
+                showDoneState()
                 showBubbleWindow()
             }
         }
+    }
+
+    private fun showDoneState() {
+        statusResetJob?.cancel()
+        characterState.value = CharacterState.Idle
+        flowStatus.value = FlowStatus.Done
+        statusResetJob = scope.launch {
+            delay(1_500)
+            if (flowStatus.value == FlowStatus.Done) {
+                flowStatus.value = FlowStatus.Idle
+            }
+        }
+    }
+
+    private fun showErrorState(message: String) {
+        statusResetJob?.cancel()
+        characterState.value = CharacterState.Idle
+        flowStatus.value = FlowStatus.Error
+        liveStageMessage.value = message
+        partialSpeechText.value = message
+        toast(message)
+        statusResetJob = scope.launch {
+            delay(2_400)
+            if (!dictating && flowStatus.value == FlowStatus.Error) {
+                dismissLiveTranscriptWindow()
+                flowStatus.value = FlowStatus.Idle
+            }
+        }
+    }
+
+    private fun showLiveTranscriptWindow() {
+        val charLp = params ?: return
+        val m = resources.displayMetrics
+        val margin = dp(12)
+        val hudW = (m.widthPixels - margin * 2).coerceAtMost(dp(330))
+
+        if (liveTranscriptView == null) {
+            val lp = WindowManager.LayoutParams(
+                hudW,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+            }
+            liveTranscriptParams = lp
+            val compose = ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setViewTreeLifecycleOwner(owner)
+                setViewTreeSavedStateRegistryOwner(owner)
+                setViewTreeViewModelStoreOwner(owner)
+                setContent {
+                    val visible by liveTranscriptVisible.collectAsState()
+                    val st by characterState.collectAsState()
+                    val fs by flowStatus.collectAsState()
+                    val partial by partialSpeechText.collectAsState()
+                    val stage by liveStageMessage.collectAsState()
+                    val lvl by audioLevel.collectAsState()
+                    val cfg by settingsState.collectAsState()
+                    val session by authRepository.session.collectAsState()
+                    if (visible) {
+                        LiveTranscriptPill(
+                            state = st,
+                            flowStatus = fs,
+                            partialText = partial,
+                            stageMessage = stage,
+                            languageLabel = Languages.bySpeechTag(cfg.speechLanguage).label,
+                            level = lvl,
+                            aiReady = cfg.aiPolishEnabled && session != null && aiRepository.unavailableReason() == null,
+                        )
+                    }
+                }
+            }
+            liveTranscriptView = compose
+            computeOverlayWindowCoords(lp, charLp, hudW, approxHeightDp = 110)
+            runCatching {
+                windowManager.addView(compose, lp)
+            }.onFailure {
+                AppLogger.w(TAG, "Failed to add live transcript window", it)
+                liveTranscriptView = null
+                liveTranscriptParams = null
+                liveTranscriptVisible.value = false
+            }
+        } else {
+            positionLiveTranscriptWindow()
+        }
+    }
+
+    private fun positionLiveTranscriptWindow() {
+        val v = liveTranscriptView ?: return
+        val lp = liveTranscriptParams ?: return
+        val charLp = params ?: return
+        val m = resources.displayMetrics
+        val margin = dp(12)
+        val hudW = (m.widthPixels - margin * 2).coerceAtMost(dp(330))
+        lp.width = hudW
+        computeOverlayWindowCoords(lp, charLp, hudW, approxHeightDp = 110)
+        runCatching { windowManager.updateViewLayout(v, lp) }
+    }
+
+    private fun dismissLiveTranscriptWindow() {
+        liveTranscriptVisible.value = false
+        liveTranscriptView?.let { v -> runCatching { windowManager.removeView(v) } }
+        liveTranscriptView = null
+        liveTranscriptParams = null
     }
 
     private suspend fun insertAndRecord(
@@ -1063,9 +1289,15 @@ class OverlayService : Service() {
 
     // ---------------------------------------------------------------- movement, roaming, sleep
 
-    private fun bounds(size: Int): Pair<Int, Int> {
+    private fun pillDimensions(sizeDp: Int): Pair<Int, Int> {
+        val width = dp((sizeDp * 1.65f).roundToInt().coerceIn(166, 232))
+        val height = dp((sizeDp * 0.54f).roundToInt().coerceIn(52, 68))
+        return width to height
+    }
+
+    private fun bounds(widthPx: Int, heightPx: Int): Pair<Int, Int> {
         val m = resources.displayMetrics
-        return Pair((m.widthPixels - size).coerceAtLeast(0), (m.heightPixels - size).coerceAtLeast(0))
+        return Pair((m.widthPixels - widthPx).coerceAtLeast(0), (m.heightPixels - heightPx).coerceAtLeast(0))
     }
 
     private fun animateTo(tx: Int, ty: Int, durationMs: Long, isWalk: Boolean, onDone: () -> Unit = {}) {
@@ -1103,7 +1335,7 @@ class OverlayService : Service() {
 
     private fun snapToEdge() {
         val lp = params ?: return
-        val (maxX, _) = bounds(lp.width)
+        val (maxX, _) = bounds(lp.width, lp.height)
         val targetX = if (lp.x + lp.width / 2 < resources.displayMetrics.widthPixels / 2) 0 else maxX
         animateTo(targetX, lp.y, 220, isWalk = false) { savePosition() }
     }
@@ -1125,7 +1357,7 @@ class OverlayService : Service() {
                     continue
                 }
                 val lp = params ?: continue
-                val (maxX, maxY) = bounds(lp.width)
+                val (maxX, maxY) = bounds(lp.width, lp.height)
                 val tx = if (Random.nextBoolean()) 0 else maxX
                 val ty = Random.nextInt(maxY / 8, (maxY * 7 / 8).coerceAtLeast(maxY / 8 + 1))
                 val distance = hypot((tx - lp.x).toFloat(), (ty - lp.y).toFloat())
@@ -1188,8 +1420,8 @@ class OverlayService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("WhisperFlow is active")
-            .setContentText("Hold the floating assistant to dictate")
+            .setContentTitle("Flow is active")
+            .setContentText("Tap or hold the floating Flow pill to dictate")
             .setContentIntent(open)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop & Turn Off", stop)
             .setOngoing(true)
@@ -1210,7 +1442,7 @@ class OverlayService : Service() {
             )
             val notification = NotificationCompat.Builder(this, RECOVERY_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("Tap to re-arm WhisperFlow mic")
+                .setContentTitle("Tap to re-arm Flow mic")
                 .setContentText(reason)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(reason))
                 .setContentIntent(openDiag)
@@ -1235,6 +1467,7 @@ class OverlayService : Service() {
         roamJob?.cancel()
         sleepJob?.cancel()
         processingJob?.cancel()
+        statusResetJob?.cancel()
         translateJob?.cancel()
         rewriteJob?.cancel()
         moveAnimator?.apply {
@@ -1246,6 +1479,7 @@ class OverlayService : Service() {
         engine.release()
         voiceSpeaker.release()
         runCatching { unregisterReceiver(screenReceiver) }
+        dismissLiveTranscriptWindow()
         dismissQuickMenu()
         hideBubbleWindowOnly()
         rootView?.let { runCatching { windowManager.removeView(it) } }

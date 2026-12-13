@@ -18,8 +18,11 @@ enum class SpeechError(
         needsForegroundRecovery = true,
     ),
     NoMatch("Didn't catch that"),
-    Network("Speech recognition needs a network connection for this language"),
-    Busy("Speech recognizer is busy, try again"),
+    Network("No internet connection for cloud speech. Switched to offline or check network."),
+    Busy("Speech recognizer or microphone is busy, try again"),
+    Unauthorized("Sign in (401) for Cloud speech, or switch to Device STT."),
+    RateLimited("Daily or per-minute speech limit reached (429). Try Device STT."),
+    ClipTooShort("Clip ignored — hold longer than 0.5 seconds."),
     Other("Speech recognition failed"),
 }
 

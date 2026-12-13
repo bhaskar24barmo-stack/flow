@@ -9,45 +9,63 @@
     android:paddingEnd="12dp"
     android:paddingBottom="14dp">
 
-    <!-- Top status + language chip + switch keyboard -->
+    <!-- Top brand + AI chip + language + keyboard switcher -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingBottom="8dp">
+        android:paddingBottom="6dp">
 
         <TextView
-            android:id="@+id/ime_status"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/ime_status_ready"
-            android:textColor="#B8A9D9"
-            android:textSize="12sp" />
+            android:text="Flowba AI"
+            android:textColor="#38BDF8"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/ime_ai_btn"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/ime_key_bg"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="AI: ON"
+            android:textAllCaps="false"
+            android:textColor="#6EE7B7"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <Button
             android:id="@+id/ime_lang_btn"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:layout_marginStart="8dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/ime_key_bg"
             android:minWidth="0dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             android:text="English (India)"
             android:textAllCaps="false"
             android:textColor="#EDE9FE"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
         <Button
             android:id="@+id/ime_switch_btn"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
-            android:layout_height="34dp"
+            android:layout_height="32dp"
             android:layout_marginStart="6dp"
             android:background="@drawable/ime_key_bg"
             android:minWidth="0dp"
@@ -56,10 +74,28 @@
             android:text="@string/ime_switch_keyboard"
             android:textAllCaps="false"
             android:textColor="#38BDF8"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- Prominent Hold / Tap to Dictate button -->
+    <!-- Live Speech-to-Text Preview Bar -->
+    <TextView
+        android:id="@+id/ime_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/ime_key_bg"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:minLines="1"
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="8dp"
+        android:text="@string/ime_status_ready"
+        android:textColor="#EDE9FE"
+        android:textSize="13sp" />
+
+    <!-- Prominent Tap or Hold to Speak pill -->
     <Button
         android:id="@+id/ime_mic_btn"
         style="?android:attr/borderlessButtonStyle"

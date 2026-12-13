@@ -15,18 +15,22 @@ import android.widget.Button
 import android.widget.TextView
 import com.whisperflow.ai.MainActivity
 import com.whisperflow.ai.R
+import com.whisperflow.ai.core.ai.AiRepository
+import com.whisperflow.ai.core.ai.DictationPostProcessor
 import com.whisperflow.ai.core.diagnostics.AppLogger
 import com.whisperflow.ai.core.permissions.PermissionChecks
 import com.whisperflow.ai.core.text.Blocklist
 import com.whisperflow.ai.core.text.InsertMethod
 import com.whisperflow.ai.core.text.InsertOutcome
 import com.whisperflow.ai.core.text.InsertResult
-import com.whisperflow.ai.core.text.TextCleaner
 import com.whisperflow.ai.core.text.TextInserter
 import com.whisperflow.ai.core.translate.TranslationManager
 import com.whisperflow.ai.core.voice.AndroidSpeechEngine
+import com.whisperflow.ai.core.voice.GroqSpeechEngine
 import com.whisperflow.ai.core.voice.SpeechEngine
 import com.whisperflow.ai.core.voice.SpeechError
+import com.whisperflow.ai.core.voice.SpeechToText
+import com.whisperflow.ai.core.voice.WavAudioCaptureAdapter
 import com.whisperflow.ai.data.CloudSyncRepository
 import com.whisperflow.ai.data.SettingsRepository
 import com.whisperflow.ai.data.db.DictationDao
@@ -52,6 +56,9 @@ class WhisperInputMethodService : InputMethodService() {
 
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var dictationDao: DictationDao
+    @Inject lateinit var aiRepository: AiRepository
+    @Inject lateinit var postProcessor: DictationPostProcessor
+    @Inject lateinit var speechToText: SpeechToText
     @Inject lateinit var translationManager: TranslationManager
     @Inject lateinit var cloudSyncRepository: CloudSyncRepository
 
@@ -63,6 +70,7 @@ class WhisperInputMethodService : InputMethodService() {
     private var statusView: TextView? = null
     private var micButton: Button? = null
     private var langButton: Button? = null
+    private var aiButton: Button? = null
 
     private var settings = AppSettings()
     private var listening = false
@@ -71,11 +79,25 @@ class WhisperInputMethodService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
-        engine = AndroidSpeechEngine(applicationContext)
+        engine = GroqSpeechEngine(
+            recorder = WavAudioCaptureAdapter(applicationContext),
+            speechToText = speechToText,
+            fallbackEngine = AndroidSpeechEngine(applicationContext),
+            scope = scope,
+            shouldUseCloud = { settings.useGroqWhisper && aiRepository.isCloudReady() },
+            isOnline = { GroqSpeechEngine.isDeviceOnline(applicationContext) },
+            onTranscribingState = { transcribing ->
+                if (transcribing) {
+                    micButton?.text = getString(R.string.ime_mic_processing)
+                    setStatus("Transcribing (Groq Whisper)…")
+                }
+            },
+        )
         settingsJob = scope.launch {
             settingsRepository.settings.collect { s ->
                 settings = s
                 updateLangButton()
+                updateAiButton()
             }
         }
     }
@@ -86,6 +108,7 @@ class WhisperInputMethodService : InputMethodService() {
         statusView = root.findViewById(R.id.ime_status)
         micButton = root.findViewById(R.id.ime_mic_btn)
         langButton = root.findViewById(R.id.ime_lang_btn)
+        aiButton = root.findViewById(R.id.ime_ai_btn)
 
         val switchBtn: Button = root.findViewById(R.id.ime_switch_btn)
         val backspaceBtn: Button = root.findViewById(R.id.ime_backspace_btn)
@@ -93,6 +116,17 @@ class WhisperInputMethodService : InputMethodService() {
         val enterBtn: Button = root.findViewById(R.id.ime_enter_btn)
 
         updateLangButton()
+        updateAiButton()
+
+        aiButton?.setOnClickListener {
+            val next = !settings.aiPolishEnabled
+            scope.launch { settingsRepository.setAiPolishEnabled(next) }
+            if (next && !aiRepository.isCloudReady()) {
+                setStatus("Sign in inside Flow app to enable OpenRouter AI polish")
+            } else {
+                setStatus(if (next) "OpenRouter AI Polish enabled" else "Raw speech mode (AI Polish off)")
+            }
+        }
 
         langButton?.setOnClickListener {
             val next = Languages.nextSpeechLanguage(settings.speechLanguage)
@@ -213,7 +247,13 @@ class WhisperInputMethodService : InputMethodService() {
 
         listening = true
         micButton?.text = getString(R.string.ime_mic_listening)
-        setStatus("Listening (${Languages.bySpeechTag(settings.speechLanguage).label})...")
+        setStatus(
+            if (settings.useGroqWhisper && aiRepository.isCloudReady()) {
+                "Listening · Groq (${Languages.bySpeechTag(settings.speechLanguage).label})…"
+            } else {
+                "Listening (${Languages.bySpeechTag(settings.speechLanguage).label})..."
+            }
+        )
 
         engine.start(settings.speechLanguage, object : SpeechEngine.Listener {
             override fun onPartial(text: String) {
@@ -237,6 +277,7 @@ class WhisperInputMethodService : InputMethodService() {
 
     private fun stopDictation() {
         if (!listening) return
+        listening = false
         micButton?.text = getString(R.string.ime_mic_processing)
         setStatus("Finalizing...")
         engine.stopAndFinalize()
@@ -254,20 +295,14 @@ class WhisperInputMethodService : InputMethodService() {
         processingJob?.cancel()
         processingJob = scope.launch {
             val s = settings
-            var text = TextCleaner.clean(raw)
-            var translatedTo: String? = null
-
-            if (s.translateEnabled) {
-                setStatus("Translating...")
-                val source = translationManager.detect(text) ?: Languages.bySpeechTag(s.speechLanguage).mlKitCode
-                translationManager.translate(text, source, s.targetLanguage)
-                    .onSuccess {
-                        text = it
-                        translatedTo = s.targetLanguage
-                    }
-                    .onFailure {
-                        AppLogger.w(TAG, "IME translation failed", it)
-                    }
+            val processed = postProcessor.process(raw = raw, settings = s) { stage ->
+                setStatus(stage)
+            }
+            val text = processed.finalText
+            val translatedTo = processed.translatedTo
+            if (text.isBlank()) {
+                setStatus("Didn't catch that")
+                return@launch
             }
 
             val ic = currentInputConnection
@@ -305,7 +340,13 @@ class WhisperInputMethodService : InputMethodService() {
                 cloudSyncRepository.syncDictationIfOptedIn(entity, s.cloudSyncEnabled)
             }
 
-            setStatus(if (committed) "Typed via keyboard" else "Could not commit text")
+            setStatus(
+                when {
+                    !committed -> "Could not commit text"
+                    processed.usedAiPolish -> "Flow AI polished & typed ✓"
+                    else -> "Typed via Flow keyboard"
+                }
+            )
         }
     }
 
@@ -329,6 +370,23 @@ class WhisperInputMethodService : InputMethodService() {
 
     private fun updateLangButton() {
         langButton?.text = Languages.bySpeechTag(settings.speechLanguage).label
+    }
+
+    private fun updateAiButton() {
+        val enabled = settings.aiPolishEnabled
+        val ready = aiRepository.isCloudReady()
+        aiButton?.text = when {
+            enabled && ready -> "AI: ON ✨"
+            enabled -> "AI: Sign in"
+            else -> "AI: OFF"
+        }
+        aiButton?.setTextColor(
+            when {
+                enabled && ready -> 0xFF6EE7B7.toInt()
+                enabled -> 0xFFFDE68A.toInt()
+                else -> 0xFFB8A9D9.toInt()
+            }
+        )
     }
 
     private fun setStatus(msg: String) {

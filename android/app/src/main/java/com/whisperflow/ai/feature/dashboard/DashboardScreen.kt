@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import com.whisperflow.ai.feature.auth.AuthViewModel
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +68,12 @@ private data class SetupStep(
 )
 
 @Composable
-fun DashboardScreen(settingsVm: SettingsViewModel = hiltViewModel()) {
+fun DashboardScreen(
+    settingsVm: SettingsViewModel = hiltViewModel(),
+    authVm: AuthViewModel = hiltViewModel(),
+    onOpenSettings: () -> Unit = {},
+    onOpenChat: () -> Unit = {},
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var refresh by remember { mutableIntStateOf(0) }
@@ -87,6 +93,9 @@ fun DashboardScreen(settingsVm: SettingsViewModel = hiltViewModel()) {
 
     val running by OverlayService.isRunning.collectAsState()
     val settings by settingsVm.settings.collectAsState()
+    val authUi by authVm.uiState.collectAsState()
+    val session = authUi.session
+    val aiActive = session != null && settings.aiPolishEnabled
     val characterEntries = remember(context) { CharacterManifestLoader.loadFromAssets(context) }
     val selectedEntry = remember(characterEntries, settings.selectedCharacterId) {
         CharacterManifestLoader.findById(characterEntries, settings.selectedCharacterId)
@@ -137,9 +146,9 @@ fun DashboardScreen(settingsVm: SettingsViewModel = hiltViewModel()) {
             }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("WhisperFlow AI", style = MaterialTheme.typography.headlineSmall)
+                Text("Flowba AI", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    if (running) "Assistant is floating. Hold it and speak." else "Assistant is resting.",
+                    if (running) "Companion floating — tap for menu, hold to talk." else "Assistant is resting.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -148,11 +157,49 @@ fun DashboardScreen(settingsVm: SettingsViewModel = hiltViewModel()) {
         val ready = mic && overlay
         if (running) {
             OutlinedButton(onClick = { OverlayService.stop(context) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Dismiss assistant")
+                Text("Hide Flow overlay")
             }
         } else {
             Button(onClick = { OverlayService.start(context) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                Text(if (ready) "Summon assistant" else "Grant microphone + overlay first")
+                Text(if (ready) "Show Flow on screen" else "Grant microphone + overlay first")
+            }
+        }
+
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (aiActive) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = if (aiActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Flow AI Engine (OpenRouter)", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when {
+                            session == null -> "Sign in to polish your speech with OpenRouter AI (fillers removed, grammar & formatting enhanced)."
+                            settings.aiPolishEnabled -> "Active: OpenRouter automatically polishes every voice-to-text dictation."
+                            else -> "Paused: Turn on Auto AI Polish in Settings or below for smarter dictations."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (session == null) {
+                    Button(onClick = onOpenSettings) {
+                        Text("Sign in for OpenRouter AI")
+                    }
+                } else {
+                    OutlinedButton(onClick = { settingsVm.save(settings.copy(aiPolishEnabled = !settings.aiPolishEnabled)) }) {
+                        Text(if (settings.aiPolishEnabled) "AI Polish: ON" else "Enable AI Polish")
+                    }
+                    Button(onClick = onOpenChat) {
+                        Text("Open AI Chat")
+                    }
+                }
             }
         }
 
@@ -257,7 +304,7 @@ fun DashboardScreen(settingsVm: SettingsViewModel = hiltViewModel()) {
             OutlinedTextField(
                 value = testText,
                 onValueChange = { testText = it },
-                label = { Text("Tap here, then hold the floating assistant and speak") },
+                label = { Text("Tap here, then tap Flow on screen and speak") },
                 modifier = Modifier.fillMaxWidth()
             )
         }

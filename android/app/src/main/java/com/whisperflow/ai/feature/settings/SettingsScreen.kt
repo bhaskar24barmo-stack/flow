@@ -150,6 +150,35 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
                 }
                 Switch(checked = s.autoInsert, onCheckedChange = { vm.save(s.copy(autoInsert = it)) })
             }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text("Auto AI Polish (OpenRouter)")
+                    Text(
+                        "Removes filler words (um, uh), fixes punctuation & formatting, and handles spoken self-corrections automatically.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = s.aiPolishEnabled, onCheckedChange = { vm.save(s.copy(aiPolishEnabled = it)) })
+            }
+            Spacer(Modifier.height(8.dp))
+            DropdownSetting(
+                label = "Speech engine",
+                options = listOf("Cloud (Groq)" to "cloud", "Device" to "device"),
+                selected = if (s.useGroqWhisper) "cloud" else "device",
+                onSelect = { vm.save(s.copy(useGroqWhisper = it == "cloud")) }
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Cloud (Groq) records 16 kHz mono audio and uses whisper-large-v3-turbo via our backend; falls back automatically to Device when offline.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         GlassCard {

@@ -38,6 +38,9 @@ enum class RewriteMode(val wireName: String, val label: String) {
     @SerialName("longer")
     LONGER("longer", "Longer"),
 
+    @SerialName("polish")
+    POLISH("polish", "AI Polish"),
+
     @SerialName("custom")
     CUSTOM("custom", "Custom"),
 }
