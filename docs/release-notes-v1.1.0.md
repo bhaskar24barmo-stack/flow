@@ -1,0 +1,8 @@
+# Flowba AI v1.1.0 Release Notes (Draft — Ready Pending Device Tests)
+
+## Highlights
+- **Flowba AI Rebrand & Floating Companion UX**: Always-on floating avatar (`Idle`, `Listening`, `Transcribing`, `Speaking`, `Done`, `Error`), edge snapping, size & opacity sliders, edge minimize, and persistent notification with **Open**, **Pause/Resume**, and **Stop**.
+- **Groq Whisper STT Proxy (`POST /api/v1/stt`)**: Server-side `whisper-large-v3-turbo` transcription with 10 MB multipart audio limit (`MAX_AUDIO_BYTES`), zero secrets in the APK, 16 kHz mono WAV capture, `< 0.5s` clip rejection, temporary file deletion after upload, and automatic fallback to on-device `AndroidSpeechEngine` when offline or switched to Device mode.
+- **OpenRouter AI Dictation Polish & Quick Actions**: Automatic `polish` mode removes filler words, fixes punctuation and self-corrections; Quick Menu adds **Talk**, **Dictate**, **Rewrite**, **Translate**, **Summarize**, and **Minimize**.
+- **1-to-1 Voice Conversation (Talk Mode)**: Speaks to Flowba AI with up to 10 turns of local Room context, live streaming reply bubble beside the avatar, Android `TextToSpeech` playback with customizable speed, voice, English/Hindi support, tap-to-barge-in interruption, opt-in Hands-free mode with visible `MIC ON` badge, and **Clear conversation history**.
+- **Privacy, Resilience & Onboarding**: `BootReceiver` reboot recovery, heartbeat kill/force-stop detection, 5-step onboarding (Overlay, Mic, Accessibility, Ignore Battery Optimization, OEM Autostart links for Xiaomi/Oppo/Vivo/Realme/OnePlus/Samsung), keyboard auto-nudge, and auto-hide on lock screen, password fields, and blocklisted banking/payment apps.

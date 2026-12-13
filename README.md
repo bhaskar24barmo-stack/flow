@@ -1,6 +1,6 @@
-# WhisperFlow AI
+# Flowba AI (WhisperFlow AI)
 
-WhisperFlow AI is a privacy-first native Android voice assistant (Kotlin + Jetpack Compose) with a floating animated character that lets users hold-to-talk and have their speech typed directly into any app. It is backed by a Next.js App Router API on Vercel and a Supabase Postgres database.
+**Flowba AI** is a privacy-first native Android voice companion (Kotlin + Jetpack Compose) with an always-on floating animated avatar for one-to-one voice conversation (**Talk mode** with OpenRouter AI + Text-to-Speech) and cross-app hold-to-talk dictation powered by **Groq Whisper (`whisper-large-v3-turbo`)** via our Next.js App Router backend on Vercel and Supabase Postgres.
 
 ## Monorepo Layout
 
@@ -15,7 +15,8 @@ WhisperFlow AI is a privacy-first native Android voice assistant (Kotlin + Jetpa
 ## Architecture & Privacy Principles
 
 1. **Zero secrets in the mobile client**: The Android app never embeds AI provider keys (`OPENAI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`) or `SUPABASE_SERVICE_ROLE_KEY`. Android communicates only with our `/backend` API and Supabase Auth using the public `anon` key.
-2. **No silent recording**: Audio capture starts only on an explicit hold-to-talk gesture, with a visible on-screen indicator while the microphone is active.
+2. **No silent recording & sensitive-context auto-hide**: Audio capture starts only on hold-to-talk or explicit opt-in Talk/Hands-free mode with a pulsing mic indicator, and the floating avatar hides automatically on the lock screen, password fields, and blocklisted banking/payment apps (`Blocklist.kt`).
+3. **Android Force-Stop limitation**: If a user explicitly triggers **Force stop** in Android App Info, Android halts all background services and suppresses `BOOT_COMPLETED` receivers until the user next opens the app manually. Flowba AI never attempts to bypass this; instead, it tracks a service heartbeat and shows a **"Tap to restart your assistant"** prompt on the next app launch.
 3. **Password field protection**: The Accessibility text inserter detects password / sensitive input fields and refuses to read or type into them.
 4. **Local-first history**: Dictation history stays on-device in Room unless the user explicitly opts in to cloud sync.
 5. **Android platform compliance**: Features requiring physical hardware permissions (system overlay, microphone foreground service, accessibility service, OEM battery/autostart behavior) must be verified on a real device before being marked complete.
