@@ -238,7 +238,7 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
                             level = 0f,
                             walking = false,
                             skin = Skins.get(entry.skinIndex),
-                            use3d = s.renderer3dEnabled,
+                            use3d = false,
                             characterEntry = entry,
                         )
                     }

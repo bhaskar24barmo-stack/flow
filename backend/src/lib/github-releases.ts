@@ -26,7 +26,7 @@ interface GitHubLatestReleaseResponse {
   assets?: GitHubReleaseAsset[];
 }
 
-const DEFAULT_FALLBACK_TAG = "v0.1.0-beta";
+const DEFAULT_FALLBACK_TAG = "v1.0.0";
 
 async function resolveLatestTagWithoutApi(repo: string): Promise<string | null> {
   try {
