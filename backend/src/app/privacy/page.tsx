@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How WhisperFlow AI handles hold-to-talk microphone access, password-field and app-blocklist skipping, on-device history, Cloud AI zero-content logging, opt-in Screen Intelligence, Phone Operator confirmations, crash reporting, data export, and account deletion.",
+    "How Flowba AI handles hold-to-talk microphone access, password-field and app-blocklist hiding, on-device history, Cloud AI zero-content logging, and account deletion.",
 };
 
 export default function PrivacyPage() {
@@ -15,10 +15,10 @@ export default function PrivacyPage() {
           Effective Date: December 2026
         </span>
         <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-          WhisperFlow AI Privacy Policy
+          Flowba AI Privacy Policy
         </h1>
         <p className="mt-3 text-base leading-relaxed text-slate-300">
-          WhisperFlow AI is built around a strict privacy-first principle: your voice, screen
+          Flowba AI is built around a strict privacy-first principle: your voice, screen
           context, and device actions belong to you. This policy explains what stays on your
           device by default and what happens when you opt in to cloud AI, Screen Intelligence, or
           Phone Operator capabilities.

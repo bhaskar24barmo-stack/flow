@@ -190,7 +190,7 @@ describe("AI Provider abstraction and implementations", () => {
     expect(String(url)).toBe("https://openrouter.ai/api/v1/chat/completions");
     const headers = init?.headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer sk-or-test-key");
-    expect(headers["X-Title"]).toBe("Flow AI");
+    expect(headers["X-Title"]).toBe("Flowba AI");
   });
 
   it("calls Anthropic generate and stream endpoints cleanly", async () => {

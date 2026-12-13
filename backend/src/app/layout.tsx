@@ -4,37 +4,38 @@ import { Footer } from "@/components/Footer";
 import { Navbar } from "@/components/Navbar";
 import "./globals.css";
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://whisperflow.ai";
+const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://whisperflow-ai.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: {
-    default: "Flow — Floating Voice-to-Text AI Assistant for Android",
-    template: "%s | Flow AI",
+    default: "Flowba AI — Floating Jelly & Creature Voice Companion for Android",
+    template: "%s | Flowba AI",
   },
   description:
-    "Tap or hold the floating Flow pill, speak naturally, and let OpenRouter AI polish your speech into ready-to-send text. Privacy-first, no silent recording, password-field safe.",
+    "Summon customizable jelly, cat, fox, or orb companions that roam lightly across your Android screen. Enjoy 1-to-1 voice conversation, Groq Whisper speech-to-text, OpenRouter AI polish, and crystal-clear TTS replies.",
   keywords: [
+    "Flowba AI",
     "WhisperFlow AI",
-    "Android voice assistant",
+    "Android floating companion",
     "hold to talk",
-    "speech to text Android",
-    "floating voice typing",
+    "Groq Whisper Android",
+    "voice conversation assistant",
     "on-device translation",
   ],
   openGraph: {
-    title: "WhisperFlow AI — Hold to Talk. Release to Type Anywhere.",
+    title: "Flowba AI — Always-On Creature Companion & Voice Assistant",
     description:
-      "A floating animated assistant for Android that types your speech into WhatsApp, Telegram, Slack, or any text field with strict privacy protections.",
+      "Customizable floating jelly & cat companions for Android with 1-to-1 voice conversation, clear TTS voice replies, and hold-to-talk dictation into any app.",
     type: "website",
     url: appUrl,
-    siteName: "WhisperFlow AI",
+    siteName: "Flowba AI",
   },
   twitter: {
     card: "summary_large_image",
-    title: "WhisperFlow AI — Floating Voice Assistant for Android",
+    title: "Flowba AI — Floating Creature Voice Companion for Android",
     description:
-      "Hold to talk, release to type into any app. Privacy-first Android voice assistant.",
+      "Speak one-to-one or hold to dictate into any app with customizable roaming creatures and privacy-first controls.",
   },
 };
 

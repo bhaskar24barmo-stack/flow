@@ -3,6 +3,7 @@ import { GET as getHealth } from "@/app/api/v1/health/route";
 import { buildRewriteMessages, buildTranslateMessages } from "@/lib/ai/prompts";
 import { handleStreamingChatRequest, handleUnaryAiRequest } from "@/lib/ai/service";
 import type { LlmProvider } from "@/lib/ai/types";
+import { AppError } from "@/lib/errors";
 import { InMemoryRateLimiter, type UsageStore } from "@/lib/rate-limit";
 import { handleSupportRequest, type SupportStore } from "@/lib/support/service";
 import { chatRequestSchema, rewriteRequestSchema, translateRequestSchema } from "@/lib/validation";
@@ -244,5 +245,74 @@ describe("API Route Handlers & Services", () => {
     const botRes = await handleSupportRequest(botReq, { rateLimiter, store });
     expect(botRes.status).toBe(200);
     expect(inserted).toHaveLength(1);
+  });
+
+  it("injects voice-clarity prompt when voiceMode=true and retries fallbackModels cleanly", async () => {
+    const usageStore = createMockUsageStore();
+    const rateLimiter = new InMemoryRateLimiter(60_000);
+    const seenModels: string[] = [];
+    let seenSystemPrompt = "";
+
+    const fallbackProvider: LlmProvider = {
+      name: "openrouter",
+      async generate(opts) {
+        return {
+          text: "ok",
+          tokensIn: 1,
+          tokensOut: 1,
+          model: opts.model,
+          provider: "openrouter",
+        };
+      },
+      async *stream(opts) {
+        seenModels.push(opts.model);
+        seenSystemPrompt = opts.messages.find((m) => m.role === "system")?.content ?? "";
+        if (opts.model === "primary-model") {
+          throw new AppError("PROVIDER_ERROR", 502, "Primary model busy");
+        }
+        yield { type: "delta", text: "Hi there, ready to help." };
+        yield { type: "done", tokensIn: 15, tokensOut: 6 };
+      },
+    };
+
+    const req = new Request("https://example.com/api/v1/ai/chat", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer valid-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "What can you do?" }],
+        voiceMode: true,
+      }),
+    });
+
+    const res = await handleStreamingChatRequest({
+      req,
+      route: "/api/v1/ai/chat",
+      schema: chatRequestSchema,
+      deps: {
+        verifyToken: vi.fn().mockResolvedValue({ userId: "user-voice" }),
+        rateLimiter,
+        usageStore,
+        getAiClient: () => ({
+          provider: fallbackProvider,
+          config: {
+            provider: "openrouter",
+            model: "primary-model",
+            fallbackModels: ["fallback-model"],
+            timeoutMs: 5000,
+          },
+        }),
+      },
+    });
+
+    expect(res.status).toBe(200);
+    const sse = await res.text();
+    expect(seenModels).toEqual(["primary-model", "fallback-model"]);
+    expect(seenSystemPrompt).toContain("Flowba AI");
+    expect(seenSystemPrompt).toContain("text-to-speech");
+    expect(sse).toContain('"model":"fallback-model"');
+    expect(sse).toContain("Hi there, ready to help.");
   });
 });

@@ -5,37 +5,37 @@ import { formatBytes, getLatestAndroidRelease } from "@/lib/github-releases";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Download Android APK",
+  title: "Download Flowba AI Android APK",
   description:
-    "Download the latest WhisperFlow AI Android APK and follow step-by-step sideload setup including Android 13+ restricted settings.",
+    "Download the latest Flowba AI Android APK and follow step-by-step setup including Android 13+ restricted settings and OEM autostart.",
 };
 
 const INSTALL_STEPS = [
   {
     title: "1. Download & Install the Sideload Edition APK (Play Protect Safe)",
     detail:
-      "Tap Download Sideload APK below. This build removes Accessibility Service and MediaProjection permissions so Google Play Protect Enhanced Fraud Protection allows direct browser installs without blocking.",
+      "Tap Download Sideload APK below. This build omits Accessibility Service and MediaProjection so Google Play Protect allows direct browser installs cleanly without blocking.",
     highlight: true,
   },
   {
-    title: "2. Grant Microphone, Overlay & Notification Permissions",
+    title: "2. Grant Overlay, Microphone & Notification Permissions",
     detail:
-      "Open WhisperFlow AI and grant Microphone (hold-to-talk), Display over other apps (floating animated orb), and Notifications (visible MIC badge & Stop & Turn Off kill switch).",
+      "Open Flowba AI and follow the 5-step onboarding checklist: Display over other apps (floating Jelly / Cat companion), Microphone (hold-to-talk & Talk mode), and Notifications (Pause/Resume/Stop controls).",
   },
   {
-    title: "3. Enable WhisperFlow Voice Keyboard (IME) for Direct Typing",
+    title: "3. Enable Flowba AI Voice Keyboard (IME) for Direct Typing",
     detail:
-      "In WhisperFlow Home under Voice Keyboard (IME), tap Enable keyboard, turn on WhisperFlow Voice Keyboard, and use Switch keyboard whenever you want direct hands-free typing in WhatsApp or any app. Outside the IME, dictated text copies automatically to clipboard.",
+      "In Flowba AI Home under Voice Keyboard (IME), tap Enable keyboard and turn on Flowba AI Keyboard for direct typing in WhatsApp or Chrome, or use automatic clipboard copy anywhere.",
   },
   {
     title: "4. Optional: Full Edition via USB / ADB (Accessibility + Screen AI)",
     detail:
-      "Need automatic Accessibility insertion into third-party fields or MediaProjection Screen AI before Google Play launch? Grab the Full APK below and install via 'adb install' on USB, or toggle Settings > Apps > WhisperFlow AI > ⋮ > Allow restricted settings if prompted on Android 13+.",
+      "Want hands-free direct Accessibility insertion into any third-party app before Google Play launch? Install the Full APK via 'adb install -r', or enable Settings > Apps > Flowba AI > ⋮ > Allow restricted settings on Android 13+.",
   },
   {
-    title: "5. Optional: Battery Optimization & Autostart",
+    title: "5. Keep Companion Alive: Battery Optimization & Autostart",
     detail:
-      "On Samsung, Xiaomi (MIUI/HyperOS), Oppo, Vivo, or Realme devices, set WhisperFlow AI battery usage to Unrestricted (and enable Autostart / background pop-up windows where available) so the floating orb is not killed in standby.",
+      "Use the built-in onboarding buttons to exempt Flowba AI from battery optimization and open OEM Autostart (Xiaomi, Oppo, Vivo, Realme, OnePlus, Samsung) so your creature survives standby and reboots.",
   },
 ];
 
@@ -49,7 +49,7 @@ export default async function DownloadPage() {
           Android 8.0+ (API 26+) • Beta APK
         </span>
         <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
-          Download WhisperFlow AI
+          Download Flowba AI
         </h1>
         <p className="mt-4 text-base leading-relaxed text-slate-300">
           Get the latest Android APK directly from GitHub Releases and follow the quick physical

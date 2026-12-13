@@ -64,7 +64,7 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
     tagName: DEFAULT_FALLBACK_TAG,
     publishedAt: null,
     releaseNotes:
-      "WhisperFlow AI Sideload Edition (Play Protect safe) & Full Edition: custom adaptive launcher icon, floating 3D/2D orb with visible MIC badge, hold-to-talk dictation, edit-before-insert bubble, WhisperFlow Voice Keyboard (IME), on-device ML Kit translation, Cloud AI Chat & Rewrite, confirmation-gated Phone Operator, and per-app banking/password blocklist.",
+      "Flowba AI Sideload Edition (Play Protect safe) & Full Edition: customizable Mochi Jelly, Neko Cat, Kitsune Fox, Night Owl & Flowba Orb companions, non-clingy floating control dock, 1-to-1 Talk Mode with Groq Whisper + clear TTS barge-in, OpenRouter AI polish, and privacy auto-hide.",
     apkName: fallbackApkName,
     apkSizeBytes: null,
     downloadUrl: directFallbackApkUrl,

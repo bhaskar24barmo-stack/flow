@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Terms of Use",
-  description: "Terms of Use for the WhisperFlow AI Android application and cloud AI proxy.",
+  description: "Terms of Use for the Flowba AI Android application and cloud AI proxy.",
 };
 
 export default function TermsPage() {
@@ -16,7 +16,7 @@ export default function TermsPage() {
           Terms of Use
         </h1>
         <p className="mt-3 text-base leading-relaxed text-slate-300">
-          By downloading or using WhisperFlow AI or accessing our backend services, you agree to
+          By downloading or using Flowba AI or accessing our backend services, you agree to
           these Terms of Use.
         </p>
       </header>

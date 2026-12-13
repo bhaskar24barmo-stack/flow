@@ -4,21 +4,21 @@ import { SupportForm } from "@/components/SupportForm";
 export const metadata: Metadata = {
   title: "Support & Contact",
   description:
-    "Get help with WhisperFlow AI permissions, Android 13+ restricted settings, OEM battery optimization, or contact the team.",
+    "Get help with Flowba AI permissions, Android 13+ restricted settings, OEM battery optimization, or contact the team.",
 };
 
 const FAQ_ITEMS = [
   {
     q: "Accessibility toggle is grayed out on Android 13, 14, or 15",
-    a: "Open Android Settings > Apps > WhisperFlow AI, tap the ⋮ icon in the top-right corner, and tap 'Allow restricted settings'. Then return to Accessibility settings and enable WhisperFlow AI.",
+    a: "Open Android Settings > Apps > Flowba AI, tap the ⋮ icon in the top-right corner, and tap 'Allow restricted settings'. Then return to Accessibility settings and enable Flowba AI.",
   },
   {
-    q: "The floating orb disappears after locking my phone",
-    a: "Some OEMs (Xiaomi, Oppo, Vivo, Realme, Samsung) aggressively kill background services. Set WhisperFlow AI battery usage to Unrestricted and enable Autostart if your phone offers it.",
+    q: "The floating creature disappears after locking my phone",
+    a: "Some OEMs (Xiaomi, Oppo, Vivo, Realme, Samsung) aggressively kill background services. Use Flowba AI's 5-step onboarding to set battery usage to Unrestricted and enable Autostart.",
   },
   {
-    q: "Why did WhisperFlow skip a text box?",
-    a: "For your privacy, WhisperFlow automatically skips password and sensitive credential fields and shows a toast notification instead.",
+    q: "Why did Flowba AI hide itself in an app or field?",
+    a: "For your privacy, Flowba AI automatically hides over lock screens, password inputs, and banking/payment apps in your blocklist.",
   },
 ];
 
@@ -30,7 +30,7 @@ export default function SupportPage() {
           Help &amp; Feedback
         </span>
         <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-          WhisperFlow AI Support
+          Flowba AI Support
         </h1>
         <p className="mt-3 text-base leading-relaxed text-slate-300">
           Check the quick fixes below or send us a message directly. Including your phone model and

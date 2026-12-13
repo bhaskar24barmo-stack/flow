@@ -16,29 +16,23 @@ export function Navbar() {
           href="/"
           className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric-light"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-electric to-violetglow shadow-[0_0_20px_rgba(59,130,246,0.45)]">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 via-electric to-violetglow shadow-[0_0_22px_rgba(59,130,246,0.48)]">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
-                d="M12 3a3.5 3.5 0 0 0-3.5 3.5v5a3.5 3.5 0 0 0 7 0v-5A3.5 3.5 0 0 0 12 3Z"
-                stroke="white"
-                strokeWidth="2"
+                d="M5 13C5 7.8 8.1 5 12 5C15.9 5 19 7.8 19 13C19 17.2 16.5 19 14 18.8C12.8 18.7 12.4 19.5 12 19.5C11.6 19.5 11.2 18.7 10 18.8C7.5 19 5 17.2 5 13Z"
+                fill="white"
+                fillOpacity="0.92"
               />
-              <path
-                d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-3 0h6"
-                stroke="white"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
+              <circle cx="9.6" cy="12" r="1.2" fill="#0F172A" />
+              <circle cx="14.4" cy="12" r="1.2" fill="#0F172A" />
+              <path d="M10.2 14.8Q12 16.2 13.8 14.8" stroke="#0F172A" strokeWidth="1.4" strokeLinecap="round" />
             </svg>
           </span>
-          <span className="text-base font-bold tracking-tight text-white">
-            WhisperFlow <span className="text-electric-light">AI</span>
+          <span className="flex items-center gap-2 text-base font-bold tracking-tight text-white">
+            Flowba <span className="text-electric-light">AI</span>
+            <span className="hidden rounded-full border border-electric/35 bg-electric/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-electric-light sm:inline-block">
+              v1.1
+            </span>
           </span>
         </Link>
 
@@ -56,7 +50,7 @@ export function Navbar() {
 
         <div className="flex items-center gap-3">
           <Link href="/download" className="btn-primary px-4 py-2 text-xs sm:text-sm">
-            Get Android APK
+            Get Flowba APK
           </Link>
         </div>
       </div>

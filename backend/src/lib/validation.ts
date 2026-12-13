@@ -12,6 +12,7 @@ export const chatRequestSchema = z.object({
     .min(1, "At least one message is required.")
     .max(50, "Too many messages in conversation."),
   conversationId: z.string().uuid("conversationId must be a valid UUID.").optional(),
+  voiceMode: z.boolean().optional(),
 });
 
 export const rewriteModeSchema = z.enum([

@@ -14,8 +14,18 @@ import {
 } from "@/lib/rate-limit";
 import type { TokenVerifier } from "@/lib/supabase/server";
 import { parseJsonBody } from "@/lib/validation";
+import { buildChatMessages } from "./prompts";
 import { getConfiguredAiClient } from "./registry";
-import type { LlmMessage, LlmProvider } from "./types";
+import type { LlmMessage, LlmProvider, LlmResult } from "./types";
+
+function isRetryableModelFailure(err: unknown): boolean {
+  const appErr = normalizeError(err);
+  return appErr.code === "PROVIDER_ERROR" || appErr.code === "PROVIDER_TIMEOUT";
+}
+
+function resolveCandidateModels(config: AiRuntimeConfig): string[] {
+  return [config.model, ...(config.fallbackModels ?? [])];
+}
 
 export interface AiHandlerDeps {
   verifyToken?: TokenVerifier;
@@ -62,12 +72,34 @@ export async function handleUnaryAiRequest<TInput, TOutput>(params: {
       params.deps?.getAiClient ?? getConfiguredAiClient
     )();
 
-    const result = await provider.generate({
-      model: config.model,
-      messages: params.buildMessages(input),
-      timeoutMs: config.timeoutMs,
-      signal: params.req.signal,
-    });
+    const builtMessages = params.buildMessages(input);
+    const candidateModels = resolveCandidateModels(config);
+    let result: LlmResult | undefined;
+    let lastErr: unknown;
+
+    for (let i = 0; i < candidateModels.length; i++) {
+      const candidateModel = candidateModels[i]!;
+      try {
+        result = await provider.generate({
+          model: candidateModel,
+          messages: builtMessages,
+          temperature: 0.25,
+          timeoutMs: config.timeoutMs,
+          signal: params.req.signal,
+        });
+        break;
+      } catch (err) {
+        lastErr = err;
+        const hasNext = i < candidateModels.length - 1;
+        if (!hasNext || !isRetryableModelFailure(err) || params.req.signal.aborted) {
+          throw err;
+        }
+      }
+    }
+
+    if (!result) {
+      throw lastErr instanceof Error ? lastErr : new AppError("PROVIDER_ERROR", 502, "AI provider failed.");
+    }
 
     const usageStore = params.deps?.usageStore ?? defaultUsageStore;
     await usageStore.incrementDailyUsage(userId, day, {
@@ -119,6 +151,7 @@ export async function handleStreamingChatRequest(params: {
   schema: z.ZodSchema<{
     messages: LlmMessage[];
     conversationId?: string;
+    voiceMode?: boolean;
   }>;
   deps?: AiHandlerDeps;
 }): Promise<Response> {
@@ -149,12 +182,9 @@ export async function handleStreamingChatRequest(params: {
     )();
 
     const usageStore = params.deps?.usageStore ?? defaultUsageStore;
-    const streamSource = provider.stream({
-      model: config.model,
-      messages: input.messages,
-      timeoutMs: config.timeoutMs,
-      signal: params.req.signal,
-    });
+    const chatMessages = buildChatMessages(input.messages, input.voiceMode);
+    const candidateModels = resolveCandidateModels(config);
+    const chatTemperature = input.voiceMode ? 0.45 : undefined;
 
     const readable = new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -162,14 +192,41 @@ export async function handleStreamingChatRequest(params: {
         let tokensOut = 0;
         let status = 200;
         let errorCode: AppError["code"] | undefined;
+        let usedModel = config.model;
 
         try {
-          for await (const chunk of streamSource) {
-            if (chunk.type === "delta") {
-              controller.enqueue(encodeSseEvent("delta", { text: chunk.text }));
-            } else if (chunk.type === "done") {
-              tokensIn = chunk.tokensIn;
-              tokensOut = chunk.tokensOut;
+          for (let i = 0; i < candidateModels.length; i++) {
+            const candidateModel = candidateModels[i]!;
+            let emittedAnyDelta = false;
+            try {
+              const streamSource = provider.stream({
+                model: candidateModel,
+                messages: chatMessages,
+                ...(chatTemperature !== undefined ? { temperature: chatTemperature } : {}),
+                timeoutMs: config.timeoutMs,
+                signal: params.req.signal,
+              });
+              for await (const chunk of streamSource) {
+                if (chunk.type === "delta") {
+                  emittedAnyDelta = true;
+                  controller.enqueue(encodeSseEvent("delta", { text: chunk.text }));
+                } else if (chunk.type === "done") {
+                  tokensIn = chunk.tokensIn;
+                  tokensOut = chunk.tokensOut;
+                }
+              }
+              usedModel = candidateModel;
+              break;
+            } catch (err) {
+              const hasNext = i < candidateModels.length - 1;
+              if (
+                emittedAnyDelta ||
+                !hasNext ||
+                !isRetryableModelFailure(err) ||
+                params.req.signal.aborted
+              ) {
+                throw err;
+              }
             }
           }
 
@@ -182,7 +239,7 @@ export async function handleStreamingChatRequest(params: {
           controller.enqueue(
             encodeSseEvent("done", {
               requestId,
-              model: config.model,
+              model: usedModel,
               tokensIn,
               tokensOut,
               ...(input.conversationId

@@ -30,7 +30,7 @@ export function buildRewriteMessages(params: {
     {
       role: "system",
       content:
-        "You are Flow AI's writing assistant. Return ONLY the refined text without quotes, preamble, or commentary. Preserve the original language unless instructed otherwise.",
+        "You are Flowba AI's writing assistant. Return ONLY the refined text without quotes, preamble, or commentary. Preserve the original language unless instructed otherwise.",
     },
     {
       role: "user",
@@ -44,7 +44,7 @@ export function buildSummarizeMessages(text: string): LlmMessage[] {
     {
       role: "system",
       content:
-        "You are Flow AI's summarization assistant. Produce a concise, accurate summary capturing the key points. Return ONLY the summary without preamble.",
+        "You are Flowba AI's summarization assistant. Produce a concise, accurate summary capturing the key points. Return ONLY the summary without preamble.",
     },
     {
       role: "user",
@@ -66,11 +66,49 @@ export function buildTranslateMessages(params: {
     {
       role: "system",
       content:
-        "You are Flow AI's translation assistant. Return ONLY the translated text without explanations, notes, or quotes.",
+        "You are Flowba AI's translation assistant. Return ONLY the translated text without explanations, notes, or quotes.",
     },
     {
       role: "user",
       content: `Translate the following text ${sourceClause}to ${params.target}:\n\n${params.text}`,
     },
+  ];
+}
+
+const VOICE_COMPANION_SYSTEM_PROMPT =
+  "You are Flowba AI, a friendly, sharp, privacy-first floating voice companion on Android. Answer clearly and conversationally so text-to-speech reads your reply smoothly out loud: use plain spoken sentences, avoid Markdown symbols (no asterisks, backticks, headings, or raw URLs), spell out short lists cleanly in natural speech, and keep answers concise unless the user asks for deep detail.";
+
+const CHAT_COMPANION_SYSTEM_PROMPT =
+  "You are Flowba AI, an accurate, helpful, privacy-first AI assistant for Android. Give clear, direct, structured answers tailored to the user's request.";
+
+export function buildChatMessages(
+  messages: LlmMessage[],
+  voiceMode?: boolean
+): LlmMessage[] {
+  const hasSystem = messages.some((m) => m.role === "system");
+  if (hasSystem && !voiceMode) {
+    return messages;
+  }
+
+  const companionPrompt = voiceMode
+    ? VOICE_COMPANION_SYSTEM_PROMPT
+    : CHAT_COMPANION_SYSTEM_PROMPT;
+
+  if (hasSystem && voiceMode) {
+    return [
+      {
+        role: "system",
+        content: VOICE_COMPANION_SYSTEM_PROMPT,
+      },
+      ...messages,
+    ];
+  }
+
+  return [
+    {
+      role: "system",
+      content: companionPrompt,
+    },
+    ...messages,
   ];
 }

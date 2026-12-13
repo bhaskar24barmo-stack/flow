@@ -14,6 +14,7 @@ export interface AiRuntimeConfig {
   provider: string;
   model: string;
   timeoutMs: number;
+  fallbackModels?: string[];
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
@@ -57,10 +58,16 @@ export function getAiRuntimeConfig(): AiRuntimeConfig {
   }
 
   const { aiTimeoutMs } = getRuntimeLimits();
+  const fallbackModels = (process.env.AI_FALLBACK_MODELS ?? "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter((m) => m.length > 0 && m !== model);
+
   return {
     provider,
     model,
     timeoutMs: aiTimeoutMs,
+    ...(fallbackModels.length > 0 ? { fallbackModels } : {}),
   };
 }
 
