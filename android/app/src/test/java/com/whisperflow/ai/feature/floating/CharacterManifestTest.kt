@@ -37,8 +37,8 @@ class CharacterManifestTest {
         assertEquals("stride", parsed[0].clips.walk)
 
         val fallback = CharacterManifestLoader.parse("{bad json")
-        assertEquals(1, fallback.size)
-        assertEquals("whisper_orb", fallback[0].id)
+        assertEquals(5, fallback.size)
+        assertEquals("mochi_jelly", fallback[0].id)
     }
 
     @Test

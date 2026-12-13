@@ -37,6 +37,7 @@ class SettingsRepository @Inject constructor(
         val target = stringPreferencesKey(SettingsCodec.KEY_TARGET)
         val size = intPreferencesKey(SettingsCodec.KEY_SIZE)
         val roaming = booleanPreferencesKey(SettingsCodec.KEY_ROAMING)
+        val roamStyle = stringPreferencesKey(SettingsCodec.KEY_ROAM_STYLE)
         val skin = intPreferencesKey(SettingsCodec.KEY_SKIN)
         val posX = intPreferencesKey(SettingsCodec.KEY_POS_X)
         val posY = intPreferencesKey(SettingsCodec.KEY_POS_Y)
@@ -73,6 +74,7 @@ class SettingsRepository @Inject constructor(
                     SettingsCodec.KEY_TARGET to p[K.target],
                     SettingsCodec.KEY_SIZE to p[K.size],
                     SettingsCodec.KEY_ROAMING to p[K.roaming],
+                    SettingsCodec.KEY_ROAM_STYLE to p[K.roamStyle],
                     SettingsCodec.KEY_SKIN to p[K.skin],
                     SettingsCodec.KEY_POS_X to p[K.posX],
                     SettingsCodec.KEY_POS_Y to p[K.posY],
@@ -109,6 +111,7 @@ class SettingsRepository @Inject constructor(
             it[K.target] = s.targetLanguage
             it[K.size] = s.characterSizeDp.coerceIn(70, 180)
             it[K.roaming] = s.roamingEnabled
+            it[K.roamStyle] = s.roamStyle
             it[K.skin] = s.skin.coerceAtLeast(0)
             it[K.autoInsert] = s.autoInsert
             it[K.blocklistEnabled] = s.blocklistEnabled

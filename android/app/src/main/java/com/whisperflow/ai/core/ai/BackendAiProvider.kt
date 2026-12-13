@@ -23,6 +23,7 @@ import javax.inject.Singleton
 private data class ChatApiRequest(
     val messages: List<ChatMessage>,
     val conversationId: String? = null,
+    val voiceMode: Boolean? = null,
 )
 
 @Serializable
@@ -95,6 +96,12 @@ class BackendAiProvider @Inject constructor(
     override fun streamChat(
         messages: List<ChatMessage>,
         conversationId: String?,
+    ): Flow<ChatStreamEvent> = streamChat(messages, conversationId, voiceMode = false)
+
+    override fun streamChat(
+        messages: List<ChatMessage>,
+        conversationId: String?,
+        voiceMode: Boolean,
     ): Flow<ChatStreamEvent> = flow {
         if (!config.isBackendConfigured) {
             emit(ChatStreamEvent.Error(AiError.NotConfigured))
@@ -110,6 +117,7 @@ class BackendAiProvider @Inject constructor(
             ChatApiRequest(
                 messages = messages,
                 conversationId = conversationId?.takeIf { UUID_REGEX.matches(it) },
+                voiceMode = if (voiceMode) true else null,
             )
         )
 

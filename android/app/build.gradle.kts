@@ -31,8 +31,8 @@ android {
         applicationId = "com.whisperflow.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.1.0"
+        versionCode = 6
+        versionName = "1.1.1"
 
         buildConfigField("String", "WHISPERFLOW_BACKEND_URL", "\"${readConfigProp("WHISPERFLOW_BACKEND_URL")}\"")
         buildConfigField("String", "WHISPERFLOW_SUPABASE_URL", "\"${readConfigProp("WHISPERFLOW_SUPABASE_URL")}\"")

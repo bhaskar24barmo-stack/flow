@@ -24,7 +24,8 @@ class AiRepository @Inject constructor(
     fun streamChat(
         messages: List<ChatMessage>,
         conversationId: String? = null,
-    ): Flow<ChatStreamEvent> = cloudProvider.streamChat(messages, conversationId)
+        voiceMode: Boolean = false,
+    ): Flow<ChatStreamEvent> = cloudProvider.streamChat(messages, conversationId, voiceMode)
 
     suspend fun rewrite(
         text: String,

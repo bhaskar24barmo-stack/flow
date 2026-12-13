@@ -8,6 +8,12 @@ interface AiProvider {
         conversationId: String? = null,
     ): Flow<ChatStreamEvent>
 
+    fun streamChat(
+        messages: List<ChatMessage>,
+        conversationId: String? = null,
+        voiceMode: Boolean = false,
+    ): Flow<ChatStreamEvent> = streamChat(messages, conversationId)
+
     suspend fun rewrite(
         text: String,
         mode: RewriteMode,

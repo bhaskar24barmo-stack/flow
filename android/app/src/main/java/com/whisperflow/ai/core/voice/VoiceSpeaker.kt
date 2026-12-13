@@ -1,8 +1,12 @@
 package com.whisperflow.ai.core.voice
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import com.whisperflow.ai.core.diagnostics.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,14 +40,22 @@ interface SpeechSpeaker {
 
 /**
  * Lifecycle-safe wrapper around Android [TextToSpeech] for AI voice replies and Talk mode.
- * Exposes [isSpeaking], [ttsError] (when TTS is missing), and [availableVoices], and supports
- * customizable speed (`0.75f..1.5f`), voice name, and English / Hindi locale selection.
+ *
+ * Uses [AudioAttributes.USAGE_ASSISTANT] + transient audio ducking via [AudioManager] and
+ * [VoiceSpeechFormatter] sanitization so AI replies sound clear without speaking Markdown tokens.
  */
 @Singleton
 class VoiceSpeaker @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SpeechSpeaker {
     private val lock = Any()
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val speechAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
+    private var focusRequest: AudioFocusRequest? = null
     private var tts: TextToSpeech? = null
     private var ready = false
     private var initializing = false
@@ -76,14 +88,14 @@ class VoiceSpeaker @Inject constructor(
     }
 
     override fun speak(text: String, localeTag: String?, speed: Float, voiceName: String) {
-        val cleaned = text.trim()
-        if (cleaned.isEmpty()) return
+        val spoken = VoiceSpeechFormatter.toSpokenText(text)
+        if (spoken.isEmpty()) return
         val clampedSpeed = speed.coerceIn(0.75f, 1.5f)
 
         synchronized(lock) {
             _ttsError.value = null
             if (tts == null && !initializing) {
-                pendingText = cleaned
+                pendingText = spoken
                 pendingLocaleTag = localeTag
                 pendingSpeed = clampedSpeed
                 pendingVoiceName = voiceName
@@ -91,13 +103,13 @@ class VoiceSpeaker @Inject constructor(
                 return
             }
             if (!ready) {
-                pendingText = cleaned
+                pendingText = spoken
                 pendingLocaleTag = localeTag
                 pendingSpeed = clampedSpeed
                 pendingVoiceName = voiceName
                 return
             }
-            speakNowLocked(cleaned, localeTag, clampedSpeed, voiceName)
+            speakNowLocked(spoken, localeTag, clampedSpeed, voiceName)
         }
     }
 
@@ -105,6 +117,7 @@ class VoiceSpeaker @Inject constructor(
         synchronized(lock) {
             pendingText = null
             runCatching { tts?.stop() }
+            abandonAudioFocusLocked()
             _isSpeaking.value = false
         }
     }
@@ -121,6 +134,7 @@ class VoiceSpeaker @Inject constructor(
                 tts?.shutdown()
             }
             tts = null
+            abandonAudioFocusLocked()
             _isSpeaking.value = false
         }
     }
@@ -134,6 +148,7 @@ class VoiceSpeaker @Inject constructor(
                     if (status == TextToSpeech.SUCCESS) {
                         ready = true
                         _ttsError.value = null
+                        runCatching { tts?.setAudioAttributes(speechAttributes) }
                         refreshVoicesLocked()
                         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) {
@@ -141,21 +156,25 @@ class VoiceSpeaker @Inject constructor(
                             }
 
                             override fun onDone(utteranceId: String?) {
+                                synchronized(lock) { abandonAudioFocusLocked() }
                                 _isSpeaking.value = false
                             }
 
                             @Deprecated("Deprecated in Java")
                             override fun onError(utteranceId: String?) {
+                                synchronized(lock) { abandonAudioFocusLocked() }
                                 _isSpeaking.value = false
                                 _ttsError.value = "Text-to-Speech playback failed."
                             }
 
                             override fun onError(utteranceId: String?, errorCode: Int) {
+                                synchronized(lock) { abandonAudioFocusLocked() }
                                 _isSpeaking.value = false
                                 _ttsError.value = "Text-to-Speech error ($errorCode)."
                             }
 
                             override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                                synchronized(lock) { abandonAudioFocusLocked() }
                                 _isSpeaking.value = false
                             }
                         })
@@ -192,36 +211,85 @@ class VoiceSpeaker @Inject constructor(
                     val lang = it.locale?.language?.lowercase().orEmpty()
                     lang == "en" || lang == "hi"
                 }
+                ?.sortedByDescending { it.quality }
                 ?.map { it.name }
                 ?.distinct()
-                ?.sorted()
                 ?.take(25)
                 .orEmpty()
         }.getOrDefault(emptyList())
         _availableVoices.value = voices
     }
 
+    private fun pickBestDefaultVoice(engine: TextToSpeech, targetLocale: Locale): Voice? {
+        return runCatching {
+            engine.voices
+                ?.filter { voice ->
+                    voice.locale?.language.equals(targetLocale.language, ignoreCase = true) &&
+                        !voice.isNetworkConnectionRequired
+                }
+                ?.maxWithOrNull(
+                    compareBy<Voice>(
+                        { it.locale?.country.equals(targetLocale.country, ignoreCase = true) },
+                        { it.quality },
+                    )
+                )
+        }.getOrNull()
+    }
+
+    private fun requestAudioFocusLocked() {
+        val am = audioManager ?: return
+        runCatching {
+            focusRequest?.let { am.abandonAudioFocusRequest(it) }
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(speechAttributes)
+                .setAcceptsDelayedFocusGain(false)
+                .build()
+            focusRequest = req
+            am.requestAudioFocus(req)
+        }
+    }
+
+    private fun abandonAudioFocusLocked() {
+        val am = audioManager ?: return
+        val req = focusRequest ?: return
+        focusRequest = null
+        runCatching { am.abandonAudioFocusRequest(req) }
+    }
+
     private fun speakNowLocked(text: String, localeTag: String?, speed: Float, voiceName: String) {
         val engine = tts ?: return
         engine.setSpeechRate(speed.coerceIn(0.75f, 1.5f))
+        engine.setPitch(1.02f)
+
+        val resolvedTag = if (localeTag.isNullOrBlank() || localeTag.equals("auto", ignoreCase = true)) {
+            "en-IN"
+        } else {
+            localeTag
+        }
+        val targetLocale = Locale.forLanguageTag(resolvedTag)
+
+        val langResult = engine.setLanguage(targetLocale)
+        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine.language = Locale.getDefault()
+        }
+
         if (voiceName.isNotBlank()) {
             val match = runCatching { engine.voices?.firstOrNull { it.name == voiceName } }.getOrNull()
             if (match != null) {
                 engine.voice = match
             }
-        }
-        if (!localeTag.isNullOrBlank()) {
-            val resolvedTag = if (localeTag.equals("auto", ignoreCase = true)) "en-IN" else localeTag
-            val locale = Locale.forLanguageTag(resolvedTag)
-            val langResult = engine.setLanguage(locale)
-            if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                engine.language = Locale.getDefault()
+        } else {
+            pickBestDefaultVoice(engine, targetLocale)?.let { bestVoice ->
+                engine.voice = bestVoice
             }
         }
+
+        requestAudioFocusLocked()
         val utteranceId = UUID.randomUUID().toString()
         _isSpeaking.value = true
         val res = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (res != TextToSpeech.SUCCESS) {
+            abandonAudioFocusLocked()
             _isSpeaking.value = false
             _ttsError.value = "Text-to-Speech failed to start."
         }

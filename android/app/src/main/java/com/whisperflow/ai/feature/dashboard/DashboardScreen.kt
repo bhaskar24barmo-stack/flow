@@ -8,9 +8,14 @@ import android.view.inputmethod.InputMethodManager
 import com.whisperflow.ai.feature.auth.AuthViewModel
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,8 +23,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
@@ -80,6 +91,7 @@ fun DashboardScreen(
     var refresh by remember { mutableIntStateOf(0) }
     var showA11yDisclosure by remember { mutableStateOf(false) }
     var testText by remember { mutableStateOf("") }
+    var previewMode by remember { mutableIntStateOf(0) } // 0=Idle, 1=Listen, 2=Speak, 3=Walk
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -139,28 +151,131 @@ fun DashboardScreen(
         })
     }
 
+    val previewCharState = when {
+        !running && previewMode == 0 -> CharacterState.Idle
+        previewMode == 1 -> CharacterState.Listening
+        previewMode == 2 -> CharacterState.Speaking
+        else -> CharacterState.Idle
+    }
+    val previewWalking = previewMode == 3
+    val previewLevel = if (previewMode == 1 || previewMode == 2) 0.72f else 0f
+
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(96.dp)) {
-                CharacterView(
-                    state = if (running) CharacterState.Idle else CharacterState.Sleeping,
-                    level = 0f,
-                    walking = false,
-                    skin = Skins.get(settings.skin),
-                    use3d = settings.renderer3dEnabled,
-                    characterEntry = selectedEntry,
-                )
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(98.dp)) {
+                    CharacterView(
+                        state = previewCharState,
+                        level = previewLevel,
+                        walking = previewWalking,
+                        skin = Skins.get(settings.skin),
+                        use3d = settings.renderer3dEnabled,
+                        characterEntry = selectedEntry,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Flowba AI · ${selectedEntry.name}", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        if (running) "Floating cleanly — tap creature for Control Dock, hold to talk."
+                        else "Customize your creature below, then summon it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf("Idle", "Listen", "Speak", "Roam").forEachIndexed { idx, label ->
+                            val selected = previewMode == idx
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                        else Color(0x18FFFFFF)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF),
+                                        RoundedCornerShape(999.dp),
+                                    )
+                                    .clickable { previewMode = idx }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            }
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("Flowba AI", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    if (running) "Companion floating — tap for menu, hold to talk." else "Assistant is resting.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+
+            Spacer(Modifier.height(12.dp))
+            Text("Choose Companion", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(end = 4.dp),
+            ) {
+                items(characterEntries, key = { it.id }) { entry ->
+                    val chosen = entry.id == settings.selectedCharacterId
+                    Column(
+                        modifier = Modifier
+                            .width(86.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (chosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f) else Color(0x14FFFFFF))
+                            .border(
+                                width = if (chosen) 2.dp else 1.dp,
+                                color = if (chosen) MaterialTheme.colorScheme.primary else Color(0x28FFFFFF),
+                                shape = RoundedCornerShape(14.dp),
+                            )
+                            .clickable {
+                                settingsVm.save(settings.copy(selectedCharacterId = entry.id, skin = entry.skinIndex))
+                            }
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.size(46.dp)) {
+                            CharacterView(
+                                state = CharacterState.Idle,
+                                level = 0f,
+                                walking = false,
+                                skin = Skins.get(if (chosen) settings.skin else entry.skinIndex),
+                                use3d = false,
+                                characterEntry = entry,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = entry.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Text("Color Style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Skins.all.forEachIndexed { idx, skin ->
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(skin.primary)
+                            .border(if (idx == settings.skin) 2.5.dp else 1.dp, if (idx == settings.skin) Color.White else Color(0x44FFFFFF), CircleShape)
+                            .clickable { settingsVm.save(settings.copy(skin = idx)) }
+                    )
+                }
             }
         }
 

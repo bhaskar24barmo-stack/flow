@@ -19,6 +19,7 @@ WhisperFlow AI follows a strict zero-secret-in-client policy. The Android APK an
 | `GROQ_API_KEY` | Server Secret | Vercel Env Vars (Server), `backend/.env.local` (dev) | `/android` (`BuildConfig`, `local.properties`), `NEXT_PUBLIC_*`, Git repo |
 | `AI_PROVIDER` | Server Config | Vercel Env Vars, `backend/.env.local` | Hardcoded secret stores (non-secret selector: `gemini` \| `openai` \| `anthropic` \| `openrouter`) |
 | `AI_MODEL` | Server Config | Vercel Env Vars, `backend/.env.local` | Hardcoded in source files (non-secret model identifier, e.g., `gemini-2.5-flash`) |
+| `AI_FALLBACK_MODELS` | Server Config | Vercel Env Vars, `backend/.env.local` | Comma-separated fallback models tried automatically if `AI_MODEL` fails before emitting output |
 | `DAILY_REQUEST_LIMIT` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `100` requests/UTC day/user) |
 | `DAILY_TOKEN_LIMIT` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `250000` tokens/UTC day/user) |
 | `RATE_LIMIT_RPM` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `20` req/min/user) |

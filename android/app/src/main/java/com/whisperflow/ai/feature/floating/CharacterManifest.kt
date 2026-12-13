@@ -8,6 +8,19 @@ import kotlinx.serialization.json.Json
 import kotlin.math.abs
 import kotlin.math.sin
 
+enum class CreatureArchetype(val key: String) {
+    JELLY("jelly"),
+    CAT("cat"),
+    FOX("fox"),
+    OWL("owl"),
+    ORB("orb");
+
+    companion object {
+        fun fromKey(key: String?): CreatureArchetype =
+            entries.firstOrNull { it.key.equals(key?.trim(), ignoreCase = true) } ?: JELLY
+    }
+}
+
 @Serializable
 data class CharacterClips(
     val idle: String = "idle",
@@ -23,8 +36,9 @@ data class CharacterEntry(
     val id: String,
     val name: String,
     val description: String = "",
-    val file: String,
-    val skinIndex: Int = 0,
+    val archetype: String = "jelly",
+    val file: String = "whisper_orb.glb",
+    val skinIndex: Int = 1,
     val jawNodeName: String = "Jaw",
     val clips: CharacterClips = CharacterClips(),
 )
@@ -40,18 +54,55 @@ object CharacterManifestLoader {
     private val json = Json { ignoreUnknownKeys = true }
 
     val defaultEntry = CharacterEntry(
-        id = "whisper_orb",
-        name = "Whisper Orb",
-        description = "Default floating assistant orb",
+        id = "mochi_jelly",
+        name = "Mochi Jelly",
+        description = "Squishy translucent jelly blob that bounces and roams smoothly.",
+        archetype = CreatureArchetype.JELLY.key,
         file = "whisper_orb.glb",
-        skinIndex = 0,
+        skinIndex = 1,
         jawNodeName = "Jaw",
+    )
+
+    val builtInFallbacks: List<CharacterEntry> = listOf(
+        defaultEntry,
+        CharacterEntry(
+            id = "neko_cat",
+            name = "Neko Cat",
+            description = "Playful pocket cat with twitching ears, whiskers, and swishing tail.",
+            archetype = CreatureArchetype.CAT.key,
+            file = "whisper_orb.glb",
+            skinIndex = 2,
+        ),
+        CharacterEntry(
+            id = "kitsune_fox",
+            name = "Kitsune Fox",
+            description = "Alert fox spirit with tufted cheeks and fluffy tail.",
+            archetype = CreatureArchetype.FOX.key,
+            file = "whisper_orb.glb",
+            skinIndex = 5,
+        ),
+        CharacterEntry(
+            id = "night_owl",
+            name = "Night Owl",
+            description = "Wise starlight owl with flapping wings and luminous eyes.",
+            archetype = CreatureArchetype.OWL.key,
+            file = "whisper_orb.glb",
+            skinIndex = 0,
+        ),
+        CharacterEntry(
+            id = "whisper_orb",
+            name = "Flowba Orb",
+            description = "Minimalist 3D Filament GLB / holographic synth orb.",
+            archetype = CreatureArchetype.ORB.key,
+            file = "whisper_orb.glb",
+            skinIndex = 0,
+        ),
     )
 
     fun parse(rawJson: String): List<CharacterEntry> {
         val parsed = runCatching { json.decodeFromString<CharacterManifest>(rawJson).characters }
             .getOrElse { emptyList() }
-        return parsed.ifEmpty { listOf(defaultEntry) }
+        return parsed.ifEmpty { builtInFallbacks }
     }
 
     fun loadFromAssets(context: Context): List<CharacterEntry> = try {
@@ -59,8 +110,8 @@ object CharacterManifestLoader {
             parse(reader.readText())
         }
     } catch (e: Exception) {
-        AppLogger.w(TAG, "Falling back to default 3D character manifest", e)
-        listOf(defaultEntry)
+        AppLogger.w(TAG, "Falling back to built-in creature manifest", e)
+        builtInFallbacks
     }
 
     fun findById(entries: List<CharacterEntry>, id: String): CharacterEntry =

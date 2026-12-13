@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -260,15 +261,20 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
         GlassCard {
             Text("Character", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
-            Text("Appearance")
-            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Color Palette")
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Skins.all.forEachIndexed { i, skin ->
                     Box(
                         Modifier
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(skin.primary)
-                            .border(if (i == s.skin) 3.dp else 0.dp, Color.White, CircleShape)
+                            .border(if (i == s.skin) 3.dp else 1.dp, if (i == s.skin) Color.White else Color(0x44FFFFFF), CircleShape)
                             .clickable { vm.save(s.copy(skin = i)) }
                     )
                 }
@@ -277,8 +283,8 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
             Slider(
                 value = sizeDraft,
                 onValueChange = { sizeDraft = it },
-                onValueChangeFinished = { vm.save(s.copy(characterSizeDp = sizeDraft.toInt())) },
-                valueRange = 70f..180f
+                onValueChangeFinished = { vm.save(s.copy(characterSizeDp = sizeDraft.toInt().coerceIn(70, 150))) },
+                valueRange = 70f..150f
             )
             Text("Opacity: ${(opacityDraft * 100).toInt()}%")
             Slider(
@@ -290,6 +296,18 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Roam around the screen")
                 Switch(checked = s.roamingEnabled, onCheckedChange = { vm.save(s.copy(roamingEnabled = it)) })
+            }
+            if (s.roamingEnabled) {
+                Spacer(Modifier.height(6.dp))
+                DropdownSetting(
+                    label = "Roaming behavior",
+                    options = listOf(
+                        "Playful (Edges & Corners)" to "playful",
+                        "Calm (Side Edges Only)" to "calm",
+                    ),
+                    selected = s.roamStyle,
+                    onSelect = { vm.save(s.copy(roamStyle = it)) },
+                )
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

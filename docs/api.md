@@ -81,9 +81,11 @@ Unauthenticated health check. Never returns secrets or keys.
 ```json
 {
   "ok": true,
+  "service": "Flowba AI",
   "status": "healthy",
-  "provider": "gemini",
-  "timestamp": "2026-12-12T19:30:00.000Z"
+  "provider": "openrouter",
+  "sttReady": true,
+  "timestamp": "2026-12-13T17:00:00.000Z"
 }
 ```
 
@@ -99,6 +101,7 @@ Streams assistant responses over Server-Sent Events (`text/event-stream`).
 |---|---|---|---|
 | `messages` | `Array<{ role, content }>` | Yes | `1..50` items; `role` in `"user" \| "assistant" \| "system"`; `content` `1..32000` chars |
 | `conversationId` | `string (UUID)` | No | Valid UUID v4 |
+| `voiceMode` | `boolean` | No | When `true`, tunes system prompt for clear, natural text-to-speech playback without Markdown clutter |
 
 **Example Request:**
 

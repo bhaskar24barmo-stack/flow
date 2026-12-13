@@ -525,7 +525,7 @@ class OverlayService : Service() {
                     lp.y = lp.y.coerceIn(0, maxY)
                     updateLayout()
                 }
-                if (old.roamingEnabled != s.roamingEnabled) scheduleRoaming()
+                if (old.roamingEnabled != s.roamingEnabled || old.roamStyle != s.roamStyle) scheduleRoaming()
             }
         }
     }
@@ -677,7 +677,7 @@ class OverlayService : Service() {
         quickMenuVisible.value = true
         val m = resources.displayMetrics
         val margin = dp(12)
-        val menuW = (m.widthPixels - margin * 2).coerceAtMost(dp(290))
+        val menuW = (m.widthPixels - margin * 2).coerceAtMost(dp(312))
 
         if (quickMenuView == null) {
             val lp = WindowManager.LayoutParams(
@@ -700,10 +700,17 @@ class OverlayService : Service() {
                 setContent {
                     val visible by quickMenuVisible.collectAsState()
                     val session by authRepository.session.collectAsState()
+                    val cfg by settingsState.collectAsState()
+                    val entry = CharacterManifestLoader.findById(characterEntries, cfg.selectedCharacterId)
                     if (visible) {
                         QuickActionMenu(
                             isSignedIn = session != null,
                             hasAccessibilityFeatures = com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES,
+                            voiceRepliesEnabled = cfg.voiceRepliesEnabled,
+                            roamingEnabled = cfg.roamingEnabled,
+                            useGroqWhisper = cfg.useGroqWhisper,
+                            characterEntry = entry,
+                            skin = Skins.get(cfg.skin),
                             onTalk = {
                                 dismissQuickMenu()
                                 startTalkMode()
@@ -732,6 +739,18 @@ class OverlayService : Service() {
                                 dismissQuickMenu()
                                 PhoneOperatorActivity.launch(this@OverlayService)
                             },
+                            onToggleVoiceReplies = {
+                                val next = cfg.copy(voiceRepliesEnabled = !cfg.voiceRepliesEnabled)
+                                scope.launch { settingsRepository.save(next) }
+                            },
+                            onToggleRoam = {
+                                val next = cfg.copy(roamingEnabled = !cfg.roamingEnabled)
+                                scope.launch { settingsRepository.save(next) }
+                            },
+                            onToggleSpeechEngine = {
+                                val next = cfg.copy(useGroqWhisper = !cfg.useGroqWhisper)
+                                scope.launch { settingsRepository.save(next) }
+                            },
                             onMinimize = {
                                 dismissQuickMenu()
                                 toggleMinimized(true)
@@ -746,7 +765,7 @@ class OverlayService : Service() {
                 }
             }
             quickMenuView = compose
-            computeOverlayWindowCoords(lp, charLp, menuW, approxHeightDp = 210)
+            computeOverlayWindowCoords(lp, charLp, menuW, approxHeightDp = 250)
             runCatching {
                 windowManager.addView(compose, lp)
             }.onFailure {
@@ -766,9 +785,9 @@ class OverlayService : Service() {
         val charLp = params ?: return
         val m = resources.displayMetrics
         val margin = dp(12)
-        val menuW = (m.widthPixels - margin * 2).coerceAtMost(dp(290))
+        val menuW = (m.widthPixels - margin * 2).coerceAtMost(dp(312))
         lp.width = menuW
-        computeOverlayWindowCoords(lp, charLp, menuW, approxHeightDp = 210)
+        computeOverlayWindowCoords(lp, charLp, menuW, approxHeightDp = 250)
         runCatching { windowManager.updateViewLayout(v, lp) }
     }
 
@@ -1557,10 +1576,9 @@ class OverlayService : Service() {
     // ---------------------------------------------------------------- movement, roaming, sleep
 
     private fun pillDimensions(sizeDp: Int, minimized: Boolean = minimizedState.value): Pair<Int, Int> {
-        if (minimized) return dp(32) to dp(54)
-        val width = dp((sizeDp * 1.65f).roundToInt().coerceIn(166, 232))
-        val height = dp((sizeDp * 0.54f).roundToInt().coerceIn(52, 68))
-        return width to height
+        if (minimized) return dp(26) to dp(54)
+        val side = dp(sizeDp.coerceIn(70, 150))
+        return side to side
     }
 
     private fun toggleMinimized(minimize: Boolean) {
@@ -1720,17 +1738,39 @@ class OverlayService : Service() {
         if (!settingsState.value.roamingEnabled) return
         roamJob = scope.launch {
             while (isActive) {
-                delay(Random.nextLong(6_000, 14_000))
-                if (characterState.value != CharacterState.Idle || dragging || holding || bubbleDraft.value.visible || quickMenuVisible.value) {
+                val playful = settingsState.value.roamStyle == "playful"
+                val waitMs = if (playful) Random.nextLong(5_500, 12_000) else Random.nextLong(9_000, 18_000)
+                delay(waitMs)
+                if (
+                    characterState.value != CharacterState.Idle ||
+                    dragging ||
+                    holding ||
+                    minimizedState.value ||
+                    bubbleDraft.value.visible ||
+                    quickMenuVisible.value ||
+                    talkModeActive.value ||
+                    preKeyboardY != null
+                ) {
                     continue
                 }
                 val lp = params ?: continue
                 val (maxX, maxY) = bounds(lp.width, lp.height)
-                val tx = if (Random.nextBoolean()) 0 else maxX
-                val ty = Random.nextInt(maxY / 8, (maxY * 7 / 8).coerceAtLeast(maxY / 8 + 1))
+                val topSafe = (maxY / 10).coerceAtLeast(dp(36))
+                val bottomSafe = (maxY * 3 / 4).coerceAtLeast(topSafe + 1)
+                // In playful mode, creatures occasionally hop along top/edge rails; in calm mode, stick to left/right edges
+                val roll = if (playful) Random.nextInt(10) else Random.nextInt(2)
+                val (tx, ty) = when {
+                    playful && roll >= 7 -> {
+                        val railX = Random.nextInt((maxX / 6).coerceAtLeast(1), (maxX * 5 / 6).coerceAtLeast(2))
+                        val railY = if (Random.nextBoolean()) topSafe else Random.nextInt(topSafe, bottomSafe)
+                        railX to railY
+                    }
+                    roll % 2 == 0 -> 0 to Random.nextInt(topSafe, bottomSafe)
+                    else -> maxX to Random.nextInt(topSafe, bottomSafe)
+                }
                 val distance = hypot((tx - lp.x).toFloat(), (ty - lp.y).toFloat())
-                val speed = resources.displayMetrics.density * 140f // px per second
-                animateTo(tx, ty, (distance / speed * 1000).toLong().coerceIn(600, 5_000), isWalk = true) {
+                val speed = resources.displayMetrics.density * (if (playful) 155f else 115f)
+                animateTo(tx, ty, (distance / speed * 1000).toLong().coerceIn(650, 4_800), isWalk = true) {
                     savePosition()
                 }
             }

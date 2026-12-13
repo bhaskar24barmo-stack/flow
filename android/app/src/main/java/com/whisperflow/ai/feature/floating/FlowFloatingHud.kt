@@ -1,5 +1,8 @@
 package com.whisperflow.ai.feature.floating
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -26,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,7 +68,11 @@ enum class FlowStatus {
 }
 
 /**
- * Sleek Flow floating capsule shown over any app.
+ * Non-clingy organic floating creature overlay.
+ *
+ * When idle or roaming, only the translucent creature floats cleanly with zero heavy bar clutter.
+ * While actively listening, transcribing, speaking, or reporting status, a crisp mini status chip
+ * fades in gently beneath the creature's chin.
  */
 @Composable
 fun FlowFloatingPill(
@@ -84,13 +90,13 @@ fun FlowFloatingPill(
     onFallbackTo2d: (String) -> Unit,
 ) {
     WhisperFlowTheme {
-        val effectiveAlpha = if (
-            flowStatus == FlowStatus.Listening ||
-            flowStatus == FlowStatus.Transcribing ||
-            flowStatus == FlowStatus.Error ||
-            state == CharacterState.Listening ||
-            state == CharacterState.Speaking
-        ) 1f else opacity.coerceIn(0.35f, 1f)
+        val activeNow =
+            flowStatus != FlowStatus.Idle ||
+                state == CharacterState.Listening ||
+                state == CharacterState.Thinking ||
+                state == CharacterState.Speaking
+
+        val effectiveAlpha = if (activeNow) 1f else opacity.coerceIn(0.35f, 1f)
 
         if (minimized) {
             Box(
@@ -98,155 +104,81 @@ fun FlowFloatingPill(
                     .fillMaxSize()
                     .alpha(effectiveAlpha)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xEB0B0614), Color(0xEB1A0B33))))
-                    .border(1.5.dp, Brush.linearGradient(listOf(WfViolet, WfBlue)), RoundedCornerShape(999.dp)),
+                    .background(Brush.verticalGradient(listOf(Color(0xDA0F0A1E), Color(0xDA1C1238))))
+                    .border(1.2.dp, Brush.verticalGradient(listOf(skin.glow, WfBlue)), RoundedCornerShape(999.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✦", color = WfBlue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(skin.primary)
+                )
             }
             return@WhisperFlowTheme
         }
-        val transition = rememberInfiniteTransition(label = "flowPill")
-        val pulse by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-            label = "pillPulse",
-        )
-        val listeningWave = 0.45f + 0.55f * abs(sin(pulse * HUD_TAU))
 
-        val borderBrush = when {
-            flowStatus == FlowStatus.Error -> Brush.linearGradient(listOf(Color(0xFFFF6B8A), Color(0xFFFB7185)))
-            flowStatus == FlowStatus.Done -> Brush.linearGradient(listOf(Color(0xFF34D399), WfBlue))
-            flowStatus == FlowStatus.Transcribing || state == CharacterState.Thinking ->
-                Brush.linearGradient(listOf(WfViolet, WfBlue))
-            flowStatus == FlowStatus.Listening || state == CharacterState.Listening ->
-                Brush.linearGradient(listOf(WfBlue.copy(alpha = 0.95f), Color(0xFFFF4D6D).copy(alpha = listeningWave)))
-            state == CharacterState.Speaking -> Brush.linearGradient(listOf(WfBlue, Color(0xFF34D399)))
-            else -> Brush.linearGradient(listOf(Color(0x88A78BFA), Color(0x5538BDF8)))
-        }
-
-        val bgBrush = when {
-            flowStatus == FlowStatus.Error -> Brush.linearGradient(listOf(Color(0xF5280B18), Color(0xF51B0B24)))
-            flowStatus == FlowStatus.Done -> Brush.linearGradient(listOf(Color(0xF50B241E), Color(0xF5111B33)))
-            flowStatus == FlowStatus.Listening || state == CharacterState.Listening ->
-                Brush.linearGradient(listOf(Color(0xF5111B33), Color(0xF5240E38)))
-            flowStatus == FlowStatus.Transcribing || state == CharacterState.Thinking ->
-                Brush.linearGradient(listOf(Color(0xF5180E30), Color(0xF5121B36)))
-            else -> Brush.linearGradient(listOf(Color(0xEB0B0614), Color(0xEB1A0B33)))
-        }
-
-        val primaryLabel = when {
-            flowStatus == FlowStatus.Error -> "Error"
-            flowStatus == FlowStatus.Done -> "Done ✓"
-            flowStatus == FlowStatus.Transcribing -> "Transcribing"
+        val statusChipText = when {
+            flowStatus == FlowStatus.Error -> "Retry"
+            flowStatus == FlowStatus.Done -> "Ready ✓"
+            flowStatus == FlowStatus.Transcribing -> "Whisper…"
             state == CharacterState.Listening -> "Listening"
-            state == CharacterState.Thinking -> "AI Polish"
+            state == CharacterState.Thinking -> "Thinking"
             state == CharacterState.Speaking -> "Speaking"
-            else -> "Flow"
+            else -> null
         }
 
-        val secondaryLabel = when {
-            flowStatus == FlowStatus.Error -> "Tap to retry"
-            flowStatus == FlowStatus.Done -> "Text ready"
-            flowStatus == FlowStatus.Transcribing -> "Whisper AI…"
-            state == CharacterState.Listening -> "Tap to stop"
-            state == CharacterState.Thinking -> "Refining…"
-            state == CharacterState.Speaking -> "Tap to stop"
-            state == CharacterState.Sleeping -> "Tap to wake"
-            aiReady -> "Tap to speak · AI"
-            else -> "Tap to speak"
+        val statusBorderColor = when {
+            flowStatus == FlowStatus.Error -> Color(0xFFFF6B8A)
+            flowStatus == FlowStatus.Done -> Color(0xFF34D399)
+            state == CharacterState.Listening -> Color(0xFFFF4D6D)
+            state == CharacterState.Speaking -> Color(0xFF34D399)
+            else -> skin.glow
         }
 
-        val shape = RoundedCornerShape(999.dp)
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(effectiveAlpha)
-                .clip(shape)
-                .background(bgBrush)
-                .border(1.5.dp, borderBrush, shape)
-                .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .alpha(effectiveAlpha),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
+            CharacterView(
+                state = state,
+                level = level,
+                walking = walking,
+                skin = skin,
+                use3d = use3d,
+                characterEntry = characterEntry,
+                screenOff = screenOff,
+                onFallbackTo2d = onFallbackTo2d,
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x28FFFFFF))
+                    .fillMaxSize()
+                    .padding(bottom = if (statusChipText != null) 8.dp else 0.dp),
+            )
+
+            AnimatedVisibility(
+                visible = statusChipText != null,
+                enter = fadeIn(tween(140)),
+                exit = fadeOut(tween(180)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 1.dp),
             ) {
-                CharacterView(
-                    state = state,
-                    level = level,
-                    walking = walking,
-                    skin = skin,
-                    use3d = use3d,
-                    characterEntry = characterEntry,
-                    screenOff = screenOff,
-                    onFallbackTo2d = onFallbackTo2d,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xEB0B0614))
+                        .border(1.dp, statusBorderColor, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
                     Text(
-                        text = primaryLabel,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
+                        text = statusChipText.orEmpty(),
+                        color = if (aiReady && state == CharacterState.Thinking) WfBlue else Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
-                    if (aiReady || state == CharacterState.Listening || flowStatus == FlowStatus.Error || flowStatus == FlowStatus.Done) {
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        flowStatus == FlowStatus.Error -> Color(0xFFFF6B8A)
-                                        flowStatus == FlowStatus.Done -> Color(0xFF34D399)
-                                        state == CharacterState.Listening -> Color(0xFFFF4D6D).copy(alpha = listeningWave)
-                                        aiReady -> Color(0xFF34D399)
-                                        else -> WfBlue
-                                    }
-                                )
-                        )
-                    }
                 }
-                Text(
-                    text = secondaryLabel,
-                    color = when {
-                        flowStatus == FlowStatus.Error -> Color(0xFFFFA5B8)
-                        flowStatus == FlowStatus.Done -> Color(0xFF6EE7B7)
-                        state == CharacterState.Listening -> WfBlue
-                        else -> Color(0xFFB8A9D9)
-                    },
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Box(
-                Modifier
-                    .width(1.dp)
-                    .height(22.dp)
-                    .background(Color(0x33FFFFFF))
-            )
-            Box(
-                modifier = Modifier.size(30.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = "Quick actions",
-                    tint = Color(0xFFDCD3F5),
-                    modifier = Modifier.size(16.dp),
-                )
             }
         }
     }

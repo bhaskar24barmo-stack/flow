@@ -1,9 +1,54 @@
 {
   "characters": [
     {
+      "id": "mochi_jelly",
+      "name": "Mochi Jelly",
+      "description": "Squishy translucent jelly blob that bounces and roams smoothly.",
+      "archetype": "jelly",
+      "file": "whisper_orb.glb",
+      "skinIndex": 1,
+      "jawNodeName": "Jaw",
+      "clips": {
+        "idle": "idle",
+        "listen": "listen",
+        "think": "think",
+        "talk": "talk",
+        "sleep": "sleep",
+        "walk": "walk"
+      }
+    },
+    {
+      "id": "neko_cat",
+      "name": "Neko Cat",
+      "description": "Playful pocket cat with twitching ears, whiskers, and swishing tail.",
+      "archetype": "cat",
+      "file": "whisper_orb.glb",
+      "skinIndex": 2,
+      "jawNodeName": "Jaw"
+    },
+    {
+      "id": "kitsune_fox",
+      "name": "Kitsune Fox",
+      "description": "Curious fox spirit with fluffy tail and tufted ears.",
+      "archetype": "fox",
+      "file": "whisper_orb.glb",
+      "skinIndex": 5,
+      "jawNodeName": "Jaw"
+    },
+    {
+      "id": "night_owl",
+      "name": "Night Owl",
+      "description": "Cozy night owl with flapping wing tips and bright glowing eyes.",
+      "archetype": "owl",
+      "file": "whisper_orb.glb",
+      "skinIndex": 0,
+      "jawNodeName": "Jaw"
+    },
+    {
       "id": "whisper_orb",
-      "name": "Whisper Orb",
-      "description": "Default low-poly floating assistant orb with animated visor and jaw.",
+      "name": "Flowba Orb",
+      "description": "Sleek futuristic 3D Filament / visor orb companion.",
+      "archetype": "orb",
       "file": "whisper_orb.glb",
       "skinIndex": 0,
       "jawNodeName": "Jaw",

@@ -90,7 +90,7 @@ class VoiceConversationCoordinator @Inject constructor(
         val builder = StringBuilder()
         var streamError: AiError? = null
 
-        aiRepository.streamChat(window, conversationId = convId).collect { event ->
+        aiRepository.streamChat(window, conversationId = convId, voiceMode = true).collect { event ->
             when (event) {
                 is ChatStreamEvent.Delta -> {
                     builder.append(event.text)

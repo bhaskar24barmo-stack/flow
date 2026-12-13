@@ -48,18 +48,19 @@ data class AppSettings(
     val speechLanguage: String = "en-IN",
     val translateEnabled: Boolean = false,
     val targetLanguage: String = "en",
-    val characterSizeDp: Int = 110,
+    val characterSizeDp: Int = 84,
     val roamingEnabled: Boolean = true,
-    val skin: Int = 0,
+    val roamStyle: String = "playful",
+    val skin: Int = 1,
     val posX: Int = -1,
     val posY: Int = -1,
     val autoInsert: Boolean = false,
     val blocklistEnabled: Boolean = true,
     val blockedPackages: Set<String> = Blocklist.DEFAULT_PACKAGES,
-    val voiceRepliesEnabled: Boolean = false,
+    val voiceRepliesEnabled: Boolean = true,
     val cloudSyncEnabled: Boolean = false,
-    val renderer3dEnabled: Boolean = true,
-    val selectedCharacterId: String = "whisper_orb",
+    val renderer3dEnabled: Boolean = false,
+    val selectedCharacterId: String = "mochi_jelly",
     val screenIntelligenceConsented: Boolean = false,
     val operatorA11yFallbackConsented: Boolean = false,
     val crashReportingEnabled: Boolean = false,
@@ -86,6 +87,7 @@ object SettingsCodec {
     const val KEY_TARGET = "target_language"
     const val KEY_SIZE = "character_size_dp"
     const val KEY_ROAMING = "roaming_enabled"
+    const val KEY_ROAM_STYLE = "roam_style"
     const val KEY_SKIN = "skin"
     const val KEY_POS_X = "pos_x"
     const val KEY_POS_Y = "pos_y"
@@ -117,6 +119,7 @@ object SettingsCodec {
         KEY_TARGET to s.targetLanguage,
         KEY_SIZE to s.characterSizeDp.coerceIn(70, 180),
         KEY_ROAMING to s.roamingEnabled,
+        KEY_ROAM_STYLE to s.roamStyle,
         KEY_SKIN to s.skin.coerceAtLeast(0),
         KEY_POS_X to s.posX,
         KEY_POS_Y to s.posY,
@@ -153,6 +156,7 @@ object SettingsCodec {
             targetLanguage = (values[KEY_TARGET] as? String)?.takeIf { it.isNotBlank() } ?: d.targetLanguage,
             characterSizeDp = ((values[KEY_SIZE] as? Number)?.toInt() ?: d.characterSizeDp).coerceIn(70, 180),
             roamingEnabled = values[KEY_ROAMING] as? Boolean ?: d.roamingEnabled,
+            roamStyle = (values[KEY_ROAM_STYLE] as? String)?.takeIf { it in setOf("playful", "calm") } ?: d.roamStyle,
             skin = ((values[KEY_SKIN] as? Number)?.toInt() ?: d.skin).coerceAtLeast(0),
             posX = (values[KEY_POS_X] as? Number)?.toInt() ?: d.posX,
             posY = (values[KEY_POS_Y] as? Number)?.toInt() ?: d.posY,

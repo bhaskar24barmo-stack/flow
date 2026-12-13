@@ -1,6 +1,6 @@
-# Flowba AI: Android App (`v1.1.0`)
+# Flowba AI: Android App (`v1.1.1`)
 
-An always-on floating companion (3D Google Filament GLB with automatic 2D Canvas fallback) that stays available across apps, supports **1-to-1 Talk Mode** (Groq Whisper STT + streaming AI chat + Android Text-to-Speech with tap-to-barge-in and opt-in Hands-free mode), and lets users hold-to-talk to dictate into WhatsApp, Chrome, and other apps with OpenRouter AI polish.
+An always-on floating creature companion (**Mochi Jelly**, **Neko Cat**, **Kitsune Fox**, **Night Owl**, and **Flowba Orb** 3D/2D) with customizable skins, playful edge/corner roaming, a non-clingy Control Dock, **1-to-1 Talk Mode** (Groq Whisper STT + streaming AI chat with `voiceMode` clarity + Android `TextToSpeech` with Markdown sanitization, audio focus ducking, and tap-to-barge-in), and hold-to-talk dictation into WhatsApp, Chrome, and any app.
 
 ## Always-On Lifecycle & Android Force-Stop Limitation
 - **Foreground service & reboot recovery:** `OverlayService` runs with `START_STICKY` and a persistent notification (**Open**, **Pause/Resume**, **Stop**). `BootReceiver` listens for `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` and restarts `OverlayService` if the user had it enabled (or posts a tap-to-restart notification if Android 14+ restricts background mic FGS start at boot).
