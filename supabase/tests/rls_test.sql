@@ -91,21 +91,23 @@ select lives_ok(
   $$update public.profiles set display_name = 'User A Updated' where id = '10000000-0000-4000-8000-000000000001'$$,
   'User A can update own profile'
 );
+with updated as (
+  update public.profiles set display_name = 'Hacked'
+  where id = '20000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (with updated as (
-    update public.profiles set display_name = 'Hacked'
-    where id = '20000000-0000-4000-8000-000000000002'
-    returning 1
-  ) select count(*)::int from updated),
+  (select count(*)::int from updated),
   0,
   'User A cannot update User B profile'
 );
+with deleted as (
+  delete from public.profiles
+  where id = '20000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (with deleted as (
-    delete from public.profiles
-    where id = '20000000-0000-4000-8000-000000000002'
-    returning 1
-  ) select count(*)::int from deleted),
+  (select count(*)::int from deleted),
   0,
   'User A cannot delete User B profile'
 );
@@ -122,12 +124,13 @@ select throws_ok(
   null,
   'User A cannot insert conversation owned by User B'
 );
+with updated as (
+  update public.conversations set title = 'Hijacked'
+  where id = 'c2000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (with updated as (
-    update public.conversations set title = 'Hijacked'
-    where id = 'c2000000-0000-4000-8000-000000000002'
-    returning 1
-  ) select count(*)::int from updated),
+  (select count(*)::int from updated),
   0,
   'User A cannot update User B conversation'
 );
@@ -137,12 +140,13 @@ select throws_ok(
   null,
   'User A cannot reassign own conversation to User B'
 );
+with deleted as (
+  delete from public.conversations
+  where id = 'c2000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (with deleted as (
-    delete from public.conversations
-    where id = 'c2000000-0000-4000-8000-000000000002'
-    returning 1
-  ) select count(*)::int from deleted),
+  (select count(*)::int from deleted),
   0,
   'User A cannot delete User B conversation'
 );
@@ -165,21 +169,23 @@ select throws_ok(
   null,
   'User A cannot insert message with User B user_id'
 );
+with updated as (
+  update public.messages set content = 'Tampered'
+  where id = 'a2000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (with updated as (
-    update public.messages set content = 'Tampered'
-    where id = 'a2000000-0000-4000-8000-000000000002'
-    returning 1
-  ) select count(*)::int from updated),
+  (select count(*)::int from updated),
   0,
   'User A cannot update User B message'
 );
+with deleted as (
+  delete from public.messages
+  where id = 'a2000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (with deleted as (
-    delete from public.messages
-    where id = 'a2000000-0000-4000-8000-000000000002'
-    returning 1
-  ) select count(*)::int from deleted),
+  (select count(*)::int from deleted),
   0,
   'User A cannot delete User B message'
 );
@@ -196,21 +202,23 @@ select throws_ok(
   null,
   'User A cannot insert dictation for User B'
 );
+with updated as (
+  update public.dictations set final_text = 'Tampered'
+  where id = 'd2000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (with updated as (
-    update public.dictations set final_text = 'Tampered'
-    where id = 'd2000000-0000-4000-8000-000000000002'
-    returning 1
-  ) select count(*)::int from updated),
+  (select count(*)::int from updated),
   0,
   'User A cannot update User B dictation'
 );
+with deleted as (
+  delete from public.dictations
+  where id = 'd2000000-0000-4000-8000-000000000002'
+  returning 1
+)
 select is(
-  (with deleted as (
-    delete from public.dictations
-    where id = 'd2000000-0000-4000-8000-000000000002'
-    returning 1
-  ) select count(*)::int from deleted),
+  (select count(*)::int from deleted),
   0,
   'User A cannot delete User B dictation'
 );
