@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { formatBytes, getLatestAndroidRelease } from "@/lib/github-releases";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Download Android APK",
@@ -97,6 +97,7 @@ export default async function DownloadPage() {
           <div className="flex flex-wrap gap-3">
             <a
               href={release.downloadUrl}
+              download={release.apkName ?? "whisperflow-ai.apk"}
               target="_blank"
               rel="noopener noreferrer"
               className="btn-primary"
