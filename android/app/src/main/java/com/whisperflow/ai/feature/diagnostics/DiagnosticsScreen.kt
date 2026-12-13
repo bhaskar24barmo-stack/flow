@@ -153,16 +153,22 @@ fun DiagnosticsScreen(vm: DiagnosticsViewModel = hiltViewModel()) {
         GlassCard {
             Text("Live Health", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
+            StatusRow(
+                "Distribution edition",
+                if (com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES) "Full (Accessibility + Screen AI)" else "Sideload (Play Protect safe)",
+                true,
+            )
             StatusRow("Microphone permission", if (mic) "Granted" else "Missing", mic)
             StatusRow("Overlay permission", if (overlay) "Granted" else "Missing", overlay)
             StatusRow(
                 "Accessibility service",
                 when {
+                    !com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES -> "Not included (Sideload edition)"
                     a11yEnabled && a11yConnected -> "Enabled & connected"
                     a11yEnabled -> "Enabled (instance null — toggle off/on)"
                     else -> "Disabled"
                 },
-                a11yEnabled && a11yConnected,
+                if (!com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES) true else (a11yEnabled && a11yConnected),
             )
             StatusRow("Notifications permission", if (notif) "Granted" else "Missing", notif)
             StatusRow("OverlayService running", if (overlayRunning) "Running" else "Stopped", overlayRunning)
@@ -228,7 +234,11 @@ fun DiagnosticsScreen(vm: DiagnosticsViewModel = hiltViewModel()) {
             Text("Test Insertion", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Verifies the 3-step insertion chain (SetText → Clipboard+Paste → Clipboard-only) against a live input field.",
+                if (com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
+                    "Verifies the 3-step insertion chain (SetText → Clipboard+Paste → Clipboard-only) against a live input field."
+                } else {
+                    "Sideload edition: copies recognized text to clipboard immediately. Switch to WhisperFlow Voice Keyboard (IME) for direct typing."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

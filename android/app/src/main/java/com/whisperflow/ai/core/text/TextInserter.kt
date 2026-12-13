@@ -40,6 +40,18 @@ class TextInserter @Inject constructor(
         blockedPackages: Set<String>,
         blocklistEnabled: Boolean,
     ): InsertOutcome {
+        if (!com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
+            val copied = copyToClipboard(text)
+            val outcome = InsertOutcome(
+                result = InsertResult.CopiedToClipboard,
+                method = if (copied) InsertMethod.ClipboardOnly else InsertMethod.None,
+                packageName = null,
+                detail = "Copied to clipboard (use WhisperFlow Keyboard for direct typing)",
+            )
+            AppLogger.recordOutcome(outcome)
+            return outcome
+        }
+
         val service = WhisperAccessibilityService.instance
         if (service == null) {
             val copied = copyToClipboard(text)

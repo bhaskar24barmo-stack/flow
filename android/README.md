@@ -16,10 +16,13 @@ A floating assistant (3D Google Filament GLB with automatic 2D Canvas fallback) 
    WHISPERFLOW_GOOGLE_WEB_CLIENT_ID=
    ```
 3. Plug in a **physical phone** (USB debugging on). An emulator is not enough for overlay + mic + accessibility + IME verification.
-4. Run unit tests, lint, and debug APK build:
+4. Build & verify both distribution flavors (`sideload` = Play-Protect-safe website APK without Accessibility/MediaProjection; `full` = Accessibility + Screen AI for `adb` testing & Google Play `.aab`):
    ```powershell
-   .\gradlew.bat testDebugUnitTest lintDebug assembleDebug --console=plain
+   .\gradlew.bat testSideloadDebugUnitTest testFullDebugUnitTest lintSideloadDebug lintFullDebug assembleSideloadDebug assembleFullDebug --console=plain
    ```
+   Outputs:
+   - `app/build/outputs/apk/sideload/debug/app-sideload-debug.apk` (recommended for browser download on Android phones)
+   - `app/build/outputs/apk/full/debug/app-full-debug.apk` (full Accessibility + Screen AI for `adb install` or Play Store)
 
 ## Dependency version rationale
 - **Hilt `2.52` + `androidx.hilt:hilt-navigation-compose:1.2.0` + KSP `2.0.21-1.0.25`**: Stable Hilt release with full Kotlin `2.0.21` + KSP + AGP `8.7.2` compatibility.

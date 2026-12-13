@@ -572,6 +572,7 @@ class OverlayService : Service() {
                     if (visible) {
                         QuickActionMenu(
                             isSignedIn = session != null,
+                            hasAccessibilityFeatures = com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES,
                             onChat = {
                                 dismissQuickMenu()
                                 openApp(openChat = true)
@@ -1040,10 +1041,12 @@ class OverlayService : Service() {
                 }
             }
             InsertResult.CopiedToClipboard -> {
-                val msg = if (outcome.detail?.contains("rejected", ignoreCase = true) == true) {
-                    "App rejected direct input. Copied to clipboard."
-                } else {
-                    "No text field focused. Copied to clipboard."
+                val msg = when {
+                    !com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES ->
+                        "Copied to clipboard. Switch to WhisperFlow Keyboard to type directly."
+                    outcome.detail?.contains("rejected", ignoreCase = true) == true ->
+                        "App rejected direct input. Copied to clipboard."
+                    else -> "No text field focused. Copied to clipboard."
                 }
                 toast(msg)
             }

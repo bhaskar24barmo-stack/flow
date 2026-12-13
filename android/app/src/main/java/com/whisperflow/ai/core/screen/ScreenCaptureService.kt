@@ -1,5 +1,6 @@
 package com.whisperflow.ai.core.screen
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -211,17 +212,22 @@ class ScreenCaptureService : Service() {
         stopSelf()
     }
 
-    private fun startForegroundProjection(): Boolean = try {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-        } else {
-            0
+    // ScreenCaptureService is declared in src/full/AndroidManifest.xml; sideload builds guard and omit it.
+    @SuppressLint("ForegroundServiceType")
+    private fun startForegroundProjection(): Boolean {
+        if (!com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES) return false
+        return try {
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
+            true
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "startForeground(MEDIA_PROJECTION) failed", e)
+            false
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
-        true
-    } catch (e: Exception) {
-        AppLogger.e(TAG, "startForeground(MEDIA_PROJECTION) failed", e)
-        false
     }
 
     private fun createChannel() {

@@ -31,13 +31,27 @@ android {
         applicationId = "com.whisperflow.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.1"
 
         buildConfigField("String", "WHISPERFLOW_BACKEND_URL", "\"${readConfigProp("WHISPERFLOW_BACKEND_URL")}\"")
         buildConfigField("String", "WHISPERFLOW_SUPABASE_URL", "\"${readConfigProp("WHISPERFLOW_SUPABASE_URL")}\"")
         buildConfigField("String", "WHISPERFLOW_SUPABASE_ANON_KEY", "\"${readConfigProp("WHISPERFLOW_SUPABASE_ANON_KEY")}\"")
         buildConfigField("String", "WHISPERFLOW_GOOGLE_WEB_CLIENT_ID", "\"${readConfigProp("WHISPERFLOW_GOOGLE_WEB_CLIENT_ID")}\"")
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("sideload") {
+            dimension = "distribution"
+            buildConfigField("boolean", "HAS_ACCESSIBILITY_FEATURES", "false")
+            buildConfigField("String", "DISTRIBUTION_FLAVOR", "\"sideload\"")
+        }
+        create("full") {
+            dimension = "distribution"
+            buildConfigField("boolean", "HAS_ACCESSIBILITY_FEATURES", "true")
+            buildConfigField("String", "DISTRIBUTION_FLAVOR", "\"full\"")
+        }
     }
 
     buildTypes {

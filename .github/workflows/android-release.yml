@@ -45,32 +45,34 @@ jobs:
           fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > android/app/release-keystore.jks
 
-      - name: Build signed release APK and AAB
+      - name: Build signed release APKs (sideload + full) and Play Store full AAB
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease bundleRelease --no-daemon \
+          ./gradlew assembleSideloadRelease assembleFullRelease bundleFullRelease --no-daemon \
             -Pandroid.injected.signing.store.file="${{ github.workspace }}/android/app/release-keystore.jks" \
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
 
-      - name: Upload signed release APK artifact
+      - name: Upload signed release APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: whisperflow-release-apk-${{ github.event.inputs.release_label || 'release' }}
-          path: android/app/build/outputs/apk/release/*.apk
+          name: whisperflow-release-apks-${{ github.event.inputs.release_label || 'release' }}
+          path: |
+            android/app/build/outputs/apk/sideload/release/*.apk
+            android/app/build/outputs/apk/full/release/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload signed release AAB artifact
+      - name: Upload signed release Play Store AAB artifact
         uses: actions/upload-artifact@v4
         with:
           name: whisperflow-release-aab-${{ github.event.inputs.release_label || 'release' }}
-          path: android/app/build/outputs/bundle/release/*.aab
+          path: android/app/build/outputs/bundle/fullRelease/*.aab
           if-no-files-found: error
           retention-days: 30
 

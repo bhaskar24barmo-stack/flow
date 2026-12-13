@@ -36,6 +36,7 @@ import com.whisperflow.ai.core.design.WhisperFlowTheme
 @Composable
 fun QuickActionMenu(
     isSignedIn: Boolean,
+    hasAccessibilityFeatures: Boolean = true,
     onChat: () -> Unit,
     onDictate: () -> Unit,
     onRewrite: () -> Unit,
@@ -136,14 +137,16 @@ fun QuickActionMenu(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
-                    onClick = onScreenAi,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp),
-                ) {
-                    Text("Screen AI", style = MaterialTheme.typography.labelMedium)
+                if (hasAccessibilityFeatures) {
+                    OutlinedButton(
+                        onClick = onScreenAi,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp),
+                    ) {
+                        Text("Screen AI", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
                 OutlinedButton(
                     onClick = onCommand,

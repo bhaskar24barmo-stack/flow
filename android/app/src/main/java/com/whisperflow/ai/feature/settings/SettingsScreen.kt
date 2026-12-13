@@ -263,36 +263,38 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
         GlassCard {
             Text("Intelligence, Privacy & Data", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Screen Intelligence consent")
-                    Text(
-                        "Off until you opt in. Redacts passwords/OTPs before AI analysis.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Screen Intelligence consent")
+                        Text(
+                            "Off until you opt in. Redacts passwords/OTPs before AI analysis.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = s.screenIntelligenceConsented,
+                        onCheckedChange = { vm.save(s.copy(screenIntelligenceConsented = it)) },
                     )
                 }
-                Switch(
-                    checked = s.screenIntelligenceConsented,
-                    onCheckedChange = { vm.save(s.copy(screenIntelligenceConsented = it)) },
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Operator Accessibility fallback")
-                    Text(
-                        "Only used if no official Android Intent exists (still asks confirmation).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Operator Accessibility fallback")
+                        Text(
+                            "Only used if no official Android Intent exists (still asks confirmation).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = s.operatorA11yFallbackConsented,
+                        onCheckedChange = { vm.save(s.copy(operatorA11yFallbackConsented = it)) },
                     )
                 }
-                Switch(
-                    checked = s.operatorA11yFallbackConsented,
-                    onCheckedChange = { vm.save(s.copy(operatorA11yFallbackConsented = it)) },
-                )
+                Spacer(Modifier.height(6.dp))
             }
-            Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text("Opt-in crash reporting (local)")

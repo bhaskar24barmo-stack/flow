@@ -6,6 +6,9 @@ export interface ReleaseInfo {
   apkName: string | null;
   apkSizeBytes: number | null;
   downloadUrl: string;
+  fullApkName: string | null;
+  fullApkSizeBytes: number | null;
+  fullDownloadUrl: string;
   releasePageUrl: string;
   actionsUrl: string;
   isFallback: boolean;
@@ -26,7 +29,7 @@ interface GitHubLatestReleaseResponse {
   assets?: GitHubReleaseAsset[];
 }
 
-const DEFAULT_FALLBACK_TAG = "v1.0.0";
+const DEFAULT_FALLBACK_TAG = "v1.0.1";
 
 async function resolveLatestTagWithoutApi(repo: string): Promise<string | null> {
   try {
@@ -51,18 +54,23 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
   const releasesPageUrl = `https://github.com/${repo}/releases`;
   const actionsUrl = `https://github.com/${repo}/actions/workflows/android-ci.yml`;
 
-  const fallbackApkName = `whisperflow-ai-${DEFAULT_FALLBACK_TAG}.apk`;
+  const fallbackApkName = `whisperflow-ai-sideload-${DEFAULT_FALLBACK_TAG}.apk`;
   const directFallbackApkUrl = `https://github.com/${repo}/releases/download/${DEFAULT_FALLBACK_TAG}/${fallbackApkName}`;
+  const fallbackFullApkName = `whisperflow-ai-full-${DEFAULT_FALLBACK_TAG}.apk`;
+  const directFallbackFullApkUrl = `https://github.com/${repo}/releases/download/${DEFAULT_FALLBACK_TAG}/${fallbackFullApkName}`;
 
   const fallback: ReleaseInfo = {
     version: DEFAULT_FALLBACK_TAG,
     tagName: DEFAULT_FALLBACK_TAG,
     publishedAt: null,
     releaseNotes:
-      "WhisperFlow AI Beta (V1–V4): Floating 3D/2D orb with visible MIC badge, hold-to-talk dictation, edit-before-insert bubble, fallback voice keyboard (IME), on-device ML Kit translation, Cloud AI Chat & Rewrite, opt-in Screen Intelligence with local redaction, confirmation-gated Phone Operator, and per-app banking/password blocklist.",
+      "WhisperFlow AI Sideload Edition (Play Protect safe) & Full Edition: custom adaptive launcher icon, floating 3D/2D orb with visible MIC badge, hold-to-talk dictation, edit-before-insert bubble, WhisperFlow Voice Keyboard (IME), on-device ML Kit translation, Cloud AI Chat & Rewrite, confirmation-gated Phone Operator, and per-app banking/password blocklist.",
     apkName: fallbackApkName,
     apkSizeBytes: null,
     downloadUrl: directFallbackApkUrl,
+    fullApkName: fallbackFullApkName,
+    fullApkSizeBytes: null,
+    fullDownloadUrl: directFallbackFullApkUrl,
     releasePageUrl:
       configuredReleasesUrl && configuredReleasesUrl.startsWith("https://")
         ? configuredReleasesUrl
@@ -87,13 +95,16 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
     if (!res.ok) {
       const tag = await resolveLatestTagWithoutApi(repo);
       if (tag) {
-        const apkName = `whisperflow-ai-${tag}.apk`;
+        const apkName = `whisperflow-ai-sideload-${tag}.apk`;
+        const fullApkName = `whisperflow-ai-full-${tag}.apk`;
         return {
           ...fallback,
           version: tag,
           tagName: tag,
           apkName,
           downloadUrl: `https://github.com/${repo}/releases/download/${tag}/${apkName}`,
+          fullApkName,
+          fullDownloadUrl: `https://github.com/${repo}/releases/download/${tag}/${fullApkName}`,
           releasePageUrl: `https://github.com/${repo}/releases/tag/${tag}`,
           isFallback: false,
         };
@@ -111,8 +122,15 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
       return fallback;
     }
 
-    const apkAsset = (data.assets ?? []).find((asset) =>
+    const apkAssets = (data.assets ?? []).filter((asset) =>
       asset.name?.toLowerCase().endsWith(".apk")
+    );
+    const sideloadAsset =
+      apkAssets.find((asset) => asset.name?.toLowerCase().includes("sideload")) ??
+      apkAssets.find((asset) => !asset.name?.toLowerCase().includes("full")) ??
+      apkAssets[0];
+    const fullAsset = apkAssets.find((asset) =>
+      asset.name?.toLowerCase().includes("full")
     );
 
     const tagName = data.tag_name?.trim() || fallback.tagName;
@@ -123,14 +141,19 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
       tagName,
       publishedAt: data.published_at ?? null,
       releaseNotes: data.body?.trim() || fallback.releaseNotes,
-      apkName: apkAsset?.name ?? fallbackApkName,
-      apkSizeBytes: typeof apkAsset?.size === "number" ? apkAsset.size : null,
+      apkName: sideloadAsset?.name ?? `whisperflow-ai-sideload-${tagName}.apk`,
+      apkSizeBytes: typeof sideloadAsset?.size === "number" ? sideloadAsset.size : null,
       downloadUrl:
-        apkAsset?.browser_download_url ||
-        `https://github.com/${repo}/releases/download/${tagName}/whisperflow-ai-${tagName}.apk`,
+        sideloadAsset?.browser_download_url ||
+        `https://github.com/${repo}/releases/download/${tagName}/whisperflow-ai-sideload-${tagName}.apk`,
+      fullApkName: fullAsset?.name ?? `whisperflow-ai-full-${tagName}.apk`,
+      fullApkSizeBytes: typeof fullAsset?.size === "number" ? fullAsset.size : null,
+      fullDownloadUrl:
+        fullAsset?.browser_download_url ||
+        `https://github.com/${repo}/releases/download/${tagName}/whisperflow-ai-full-${tagName}.apk`,
       releasePageUrl: data.html_url || releasesPageUrl,
       actionsUrl,
-      isFallback: !apkAsset,
+      isFallback: !sideloadAsset,
     };
   } catch {
     return fallback;

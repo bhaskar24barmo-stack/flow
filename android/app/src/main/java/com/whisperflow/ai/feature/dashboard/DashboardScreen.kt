@@ -46,6 +46,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.whisperflow.ai.BuildConfig
 import com.whisperflow.ai.core.design.GlassCard
 import com.whisperflow.ai.core.design.Skins
 import com.whisperflow.ai.core.permissions.PermissionChecks
@@ -98,24 +99,26 @@ fun DashboardScreen(settingsVm: SettingsViewModel = hiltViewModel()) {
     val imeEnabled = remember(refresh) { PermissionChecks.imeEnabled(context) }
     val imeSelected = remember(refresh) { PermissionChecks.imeSelected(context) }
 
-    val steps = listOf(
-        SetupStep("Microphone", "Needed to hear you while you hold the assistant.", mic, "Allow") {
+    val steps = buildList {
+        add(SetupStep("Microphone", "Needed to hear you while you hold the assistant.", mic, "Allow") {
             micLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-        },
-        SetupStep("Display over other apps", "Lets the character float above WhatsApp and other apps.", overlay, "Open settings") {
+        })
+        add(SetupStep("Display over other apps", "Lets the character float above WhatsApp and other apps.", overlay, "Open settings") {
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
             )
-        },
-        SetupStep("Accessibility (typing)", "Lets WhisperFlow type your words into the focused text field.", a11y, "Enable") {
-            showA11yDisclosure = true
-        },
-        SetupStep("Notifications", "Shows the ongoing 'assistant active' notice Android requires.", notif, "Allow") {
+        })
+        if (BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
+            add(SetupStep("Accessibility (typing)", "Lets WhisperFlow type your words into the focused text field.", a11y, "Enable") {
+                showA11yDisclosure = true
+            })
+        }
+        add(SetupStep("Notifications", "Shows the ongoing 'assistant active' notice Android requires.", notif, "Allow") {
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
-        },
-    )
+        })
+    }
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -174,8 +177,13 @@ fun DashboardScreen(settingsVm: SettingsViewModel = hiltViewModel()) {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "If the Accessibility switch is greyed out (sideloaded app, Android 13+): " +
-                    "Settings > Apps > WhisperFlow AI > ⋮ > Allow restricted settings, then try again.",
+                if (BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
+                    "If the Accessibility switch is greyed out (sideloaded app, Android 13+): " +
+                        "Settings > Apps > WhisperFlow AI > ⋮ > Allow restricted settings, then try again."
+                } else {
+                    "Sideload Edition (Play Protect safe): Accessibility Service is omitted for friction-free browser installs. " +
+                        "Dictation copies automatically to clipboard, or enable WhisperFlow Voice Keyboard below for 1-tap direct typing."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -226,11 +234,13 @@ fun DashboardScreen(settingsVm: SettingsViewModel = hiltViewModel()) {
             Text("Assistant Tools", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { ScreenIntelligenceActivity.launch(context) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Screen AI")
+                if (BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
+                    OutlinedButton(
+                        onClick = { ScreenIntelligenceActivity.launch(context) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Screen AI")
+                    }
                 }
                 Button(
                     onClick = { PhoneOperatorActivity.launch(context) },

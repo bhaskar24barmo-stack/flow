@@ -43,14 +43,22 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
-      - name: Run lint, unit tests, and debug APK build
+      - name: Run lint, unit tests, and debug APK builds (sideload + full)
         working-directory: android
-        run: ./gradlew lintDebug testDebugUnitTest assembleDebug --no-daemon
+        run: ./gradlew lintSideloadDebug lintFullDebug testSideloadDebugUnitTest testFullDebugUnitTest assembleSideloadDebug assembleFullDebug --no-daemon
 
-      - name: Upload debug APK artifact
+      - name: Upload sideload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: app-sideload-debug-apk
+          path: android/app/build/outputs/apk/sideload/debug/app-sideload-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload full debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-full-debug-apk
+          path: android/app/build/outputs/apk/full/debug/app-full-debug.apk
           if-no-files-found: error
           retention-days: 14

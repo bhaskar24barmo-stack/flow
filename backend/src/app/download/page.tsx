@@ -12,25 +12,25 @@ export const metadata: Metadata = {
 
 const INSTALL_STEPS = [
   {
-    title: "1. Download & Install the APK",
+    title: "1. Download & Install the Sideload Edition APK (Play Protect Safe)",
     detail:
-      "Tap Download APK below (or grab the latest CI artifact from GitHub Actions). When Android prompts, allow your browser or file manager to install unknown apps, then tap Install.",
-  },
-  {
-    title: "2. Android 13+ Users: Allow Restricted Settings",
-    detail:
-      "Because WhisperFlow is installed outside Google Play during beta, Android 13, 14, and 15 block Accessibility toggles by default. Open Settings > Apps > WhisperFlow AI, tap the ⋮ menu in the top-right corner, and choose Allow restricted settings.",
+      "Tap Download Sideload APK below. This build removes Accessibility Service and MediaProjection permissions so Google Play Protect Enhanced Fraud Protection allows direct browser installs without blocking.",
     highlight: true,
   },
   {
-    title: "3. Grant Core Permissions & Optional Fallback Keyboard",
+    title: "2. Grant Microphone, Overlay & Notification Permissions",
     detail:
-      "Open WhisperFlow AI and grant Microphone (hold-to-talk), Display over other apps (floating orb), and Notifications (visible mic indicator & Stop & Turn Off kill switch). Optionally enable WhisperFlow Voice Keyboard in Input Method settings as a fallback.",
+      "Open WhisperFlow AI and grant Microphone (hold-to-talk), Display over other apps (floating animated orb), and Notifications (visible MIC badge & Stop & Turn Off kill switch).",
   },
   {
-    title: "4. Enable WhisperFlow Accessibility Service",
+    title: "3. Enable WhisperFlow Voice Keyboard (IME) for Direct Typing",
     detail:
-      "Tap Enable under Accessibility inside WhisperFlow, read the disclosure, and toggle WhisperFlow AI ON. It acts only on explicit hold-to-talk or opt-in Screen AI gestures and always skips password fields and blocklisted banking apps.",
+      "In WhisperFlow Home under Voice Keyboard (IME), tap Enable keyboard, turn on WhisperFlow Voice Keyboard, and use Switch keyboard whenever you want direct hands-free typing in WhatsApp or any app. Outside the IME, dictated text copies automatically to clipboard.",
+  },
+  {
+    title: "4. Optional: Full Edition via USB / ADB (Accessibility + Screen AI)",
+    detail:
+      "Need automatic Accessibility insertion into third-party fields or MediaProjection Screen AI before Google Play launch? Grab the Full APK below and install via 'adb install' on USB, or toggle Settings > Apps > WhisperFlow AI > ⋮ > Allow restricted settings if prompted on Android 13+.",
   },
   {
     title: "5. Optional: Battery Optimization & Autostart",
@@ -97,12 +97,21 @@ export default async function DownloadPage() {
           <div className="flex flex-wrap gap-3">
             <a
               href={release.downloadUrl}
-              download={release.apkName ?? "whisperflow-ai.apk"}
+              download={release.apkName ?? "whisperflow-ai-sideload.apk"}
               target="_blank"
               rel="noopener noreferrer"
               className="btn-primary"
             >
-              Download APK
+              Download Sideload APK
+            </a>
+            <a
+              href={release.fullDownloadUrl}
+              download={release.fullApkName ?? "whisperflow-ai-full.apk"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary"
+            >
+              Full APK (ADB)
             </a>
             <a
               href={release.releasePageUrl}
@@ -111,14 +120,6 @@ export default async function DownloadPage() {
               className="btn-secondary"
             >
               View Releases
-            </a>
-            <a
-              href={release.actionsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-secondary"
-            >
-              CI Artifacts
             </a>
           </div>
         </div>

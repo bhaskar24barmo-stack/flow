@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer luminous halo ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,54m-29,0a29,29 0,1 1,58 0a29,29 0,1 1,-58 0"
+        android:strokeAlpha="0.45"
+        android:strokeColor="#FF38BDF8"
+        android:strokeWidth="2.5" />
+
+    <!-- Core WhisperFlow orb -->
+    <path android:pathData="M54,54m-24,0a24,24 0,1 1,48 0a24,24 0,1 1,-48 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="74"
+                android:endY="76"
+                android:startX="32"
+                android:startY="30"
+                android:type="linear">
+                <item
+                    android:color="#FF38BDF8"
+                    android:offset="0" />
+                <item
+                    android:color="#FF7C3AED"
+                    android:offset="0.58" />
+                <item
+                    android:color="#FF4C1D95"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Stylized white voice waveform bars inside orb -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M41.5,51.5C41.5,50.1 42.6,49 44,49C45.4,49 46.5,50.1 46.5,51.5V56.5C46.5,57.9 45.4,59 44,59C42.6,59 41.5,57.9 41.5,56.5V51.5Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M51.5,42.5C51.5,41.1 52.6,40 54,40C55.4,40 56.5,41.1 56.5,42.5V65.5C56.5,66.9 55.4,68 54,68C52.6,68 51.5,66.9 51.5,65.5V42.5Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M61.5,47.5C61.5,46.1 62.6,45 64,45C65.4,45 66.5,46.1 66.5,47.5V60.5C66.5,61.9 65.4,63 64,63C62.6,63 61.5,61.9 61.5,60.5V47.5Z" />
+</vector>
