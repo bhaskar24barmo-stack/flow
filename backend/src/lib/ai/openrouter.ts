@@ -11,7 +11,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
         const referer = process.env.NEXT_PUBLIC_APP_URL?.trim();
         return {
           ...(referer ? { "HTTP-Referer": referer } : {}),
-          "X-Title": "WhisperFlow AI",
+          "X-Title": "Flow AI",
         };
       },
     });

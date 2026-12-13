@@ -147,7 +147,7 @@ Rewrites dictated or drafted text according to a mode.
 | Field | Type | Required | Constraints |
 |---|---|---|---|
 | `text` | `string` | Yes | `1..32000` chars |
-| `mode` | `string` | Yes | `"grammar" \| "formal" \| "casual" \| "shorter" \| "longer" \| "custom"` |
+| `mode` | `string` | Yes | `"grammar" \| "formal" \| "casual" \| "shorter" \| "longer" \| "polish" \| "custom"` |
 | `instruction` | `string` | Conditional | Required (`1..1000` chars) when `mode === "custom"` |
 
 **Example Request:**
@@ -317,3 +317,24 @@ curl -X DELETE "http://localhost:3000/api/v1/account" \
 - `401 UNAUTHORIZED`: Missing, malformed, or expired Bearer token.
 - `500 CONFIG_ERROR`: Server `SUPABASE_SERVICE_ROLE_KEY` or Supabase URL is not configured.
 - `500 INTERNAL_ERROR`: Supabase Admin deletion failed (internal error details are never exposed to the client).
+
+---
+
+### 8. `POST /api/v1/stt` (and alias `POST /api/v1/audio/transcriptions`)
+
+Multipart speech-to-text endpoint proxying audio (`wav`, `m4a`, `webm`, `ogg`, up to `10 MB` via `MAX_AUDIO_BYTES`, independent of `64 KB` `MAX_REQUEST_BYTES`) to Groq's Whisper API (`model=whisper-large-v3-turbo`, 30s timeout) using server-side `GROQ_API_KEY`.
+
+- **Authentication:** Required (`Authorization: Bearer <supabase_access_token>`).
+- **Content-Type:** `multipart/form-data` (`file` up to 10 MB WAV/M4A/WEBM/OGG, optional `language` ISO-639-1 / BCP-47 tag or `"auto"`).
+- **Privacy-safe logging:** Logs only `requestId`, `userId`, `route`, `status`, and `latencyMs` (never audio or transcript text).
+
+**Response (`200 OK`):**
+
+```json
+{
+  "text": "Send that report now.",
+  "language": "en",
+  "durationMs": 412,
+  "requestId": "9f10b2c3-44d1-4a7e-9b22-1c2d3e4f5a6b"
+}
+```

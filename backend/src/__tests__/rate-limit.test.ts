@@ -48,6 +48,7 @@ const DEFAULT_LIMITS: RuntimeLimits = {
   rateLimitRpm: 2,
   supportRateLimitRpm: 5,
   maxRequestBytes: 65_536,
+  maxAudioBytes: 10 * 1024 * 1024,
   aiTimeoutMs: 10_000,
 };
 

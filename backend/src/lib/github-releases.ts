@@ -29,7 +29,7 @@ interface GitHubLatestReleaseResponse {
   assets?: GitHubReleaseAsset[];
 }
 
-const DEFAULT_FALLBACK_TAG = "v1.0.1";
+const DEFAULT_FALLBACK_TAG = "v1.0.2";
 
 async function resolveLatestTagWithoutApi(repo: string): Promise<string | null> {
   try {

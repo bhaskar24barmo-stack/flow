@@ -9,11 +9,11 @@ const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://whisperflow.a
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: {
-    default: "WhisperFlow AI — Floating Hold-to-Talk Voice Assistant for Android",
-    template: "%s | WhisperFlow AI",
+    default: "Flow — Floating Voice-to-Text AI Assistant for Android",
+    template: "%s | Flow AI",
   },
   description:
-    "Hold the floating animated assistant, speak naturally, and release to type directly into any Android app. Privacy-first, no silent recording, password-field safe.",
+    "Tap or hold the floating Flow pill, speak naturally, and let OpenRouter AI polish your speech into ready-to-send text. Privacy-first, no silent recording, password-field safe.",
   keywords: [
     "WhisperFlow AI",
     "Android voice assistant",

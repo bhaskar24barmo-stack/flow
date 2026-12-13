@@ -20,6 +20,7 @@ export const rewriteModeSchema = z.enum([
   "casual",
   "shorter",
   "longer",
+  "polish",
   "custom",
 ]);
 

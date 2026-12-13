@@ -37,6 +37,13 @@ describe("Zod request validation", () => {
       }).success
     ).toBe(true);
 
+    expect(
+      rewriteRequestSchema.safeParse({
+        text: "um yeah lets meet at 3 actually 4 pm tomorrow",
+        mode: "polish",
+      }).success
+    ).toBe(true);
+
     const missingInstruction = rewriteRequestSchema.safeParse({
       text: "Hello world",
       mode: "custom",

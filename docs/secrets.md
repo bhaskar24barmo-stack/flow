@@ -15,13 +15,16 @@ WhisperFlow AI follows a strict zero-secret-in-client policy. The Android APK an
 | `GEMINI_API_KEY` | Server Secret | Vercel Env Vars (Server), `backend/.env.local` (dev) | `/android` (`BuildConfig`, `local.properties`, resources), `NEXT_PUBLIC_*`, Git repo |
 | `OPENAI_API_KEY` | Server Secret | Vercel Env Vars (Server), `backend/.env.local` (dev) | `/android` (`BuildConfig`, `local.properties`, resources), `NEXT_PUBLIC_*`, Git repo |
 | `ANTHROPIC_API_KEY` | Server Secret | Vercel Env Vars (Server), `backend/.env.local` (dev) | `/android`, `NEXT_PUBLIC_*`, Git repo |
-| `AI_PROVIDER` | Server Config | Vercel Env Vars, `backend/.env.local` | Hardcoded secret stores (non-secret selector: `gemini` \| `openai` \| `anthropic`) |
+| `OPENROUTER_API_KEY` | Server Secret | Vercel Env Vars (Server), `backend/.env.local` (dev) | `/android`, `NEXT_PUBLIC_*`, Git repo |
+| `GROQ_API_KEY` | Server Secret | Vercel Env Vars (Server), `backend/.env.local` (dev) | `/android` (`BuildConfig`, `local.properties`), `NEXT_PUBLIC_*`, Git repo |
+| `AI_PROVIDER` | Server Config | Vercel Env Vars, `backend/.env.local` | Hardcoded secret stores (non-secret selector: `gemini` \| `openai` \| `anthropic` \| `openrouter`) |
 | `AI_MODEL` | Server Config | Vercel Env Vars, `backend/.env.local` | Hardcoded in source files (non-secret model identifier, e.g., `gemini-2.5-flash`) |
 | `DAILY_REQUEST_LIMIT` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `100` requests/UTC day/user) |
 | `DAILY_TOKEN_LIMIT` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `250000` tokens/UTC day/user) |
 | `RATE_LIMIT_RPM` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `20` req/min/user) |
 | `SUPPORT_RATE_LIMIT_RPM` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `5` req/min/IP) |
-| `MAX_REQUEST_BYTES` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `65536` bytes) |
+| `MAX_REQUEST_BYTES` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `65536` bytes for JSON routes) |
+| `MAX_AUDIO_BYTES` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `10485760` bytes / 10 MB for `/api/v1/stt`) |
 | `AI_TIMEOUT_MS` | Server Config | Vercel Env Vars, `backend/.env.local` | Client secrets (default `25000` ms) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Privileged Server Secret | Vercel Env Vars (Server), `backend/.env.local` (dev) | `/android`, `NEXT_PUBLIC_*`, browser JS, Git repo |
 | `SUPABASE_URL` | Server Config (Alias) | Vercel Env Vars (Server), `backend/.env.local` | Never confuse with `DATABASE_URL` |
@@ -85,7 +88,8 @@ Configure under **Vercel Project → Settings → Environment Variables** (scope
 
 - **Server-only secrets** (never prefixed with `NEXT_PUBLIC_`):
   - `SUPABASE_SERVICE_ROLE_KEY`
-  - `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` (configure the key matching `AI_PROVIDER`)
+  - `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENROUTER_API_KEY` (configure the key matching `AI_PROVIDER`)
+  - `GROQ_API_KEY` (for `POST /api/v1/audio/transcriptions` using Groq `whisper-large-v3-turbo`)
 - **Server configuration & limits** (non-secret runtime controls read by `backend/src/lib/config.ts`, `supabase/server.ts`, and `github-releases.ts`):
   - `AI_PROVIDER` (`gemini` | `openai` | `anthropic`)
   - `AI_MODEL` (e.g., `gemini-2.5-flash`)

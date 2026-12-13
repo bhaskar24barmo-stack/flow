@@ -6,6 +6,7 @@ export interface RuntimeLimits {
   rateLimitRpm: number;
   supportRateLimitRpm: number;
   maxRequestBytes: number;
+  maxAudioBytes: number;
   aiTimeoutMs: number;
 }
 
@@ -31,6 +32,7 @@ export function getRuntimeLimits(): RuntimeLimits {
     rateLimitRpm: parsePositiveInt(process.env.RATE_LIMIT_RPM, 20),
     supportRateLimitRpm: parsePositiveInt(process.env.SUPPORT_RATE_LIMIT_RPM, 5),
     maxRequestBytes: parsePositiveInt(process.env.MAX_REQUEST_BYTES, 65_536),
+    maxAudioBytes: parsePositiveInt(process.env.MAX_AUDIO_BYTES, 10 * 1024 * 1024),
     aiTimeoutMs: parsePositiveInt(process.env.AI_TIMEOUT_MS, 25_000),
   };
 }
