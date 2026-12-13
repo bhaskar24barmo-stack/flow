@@ -50,8 +50,8 @@ insert into public.conversations (id, user_id, title) values
   ('c2000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'User B Chat');
 
 insert into public.messages (id, conversation_id, user_id, role, content) values
-  ('m1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'user', 'Secret A'),
-  ('m2000000-0000-4000-8000-000000000002', 'c2000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'user', 'Secret B');
+  ('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'user', 'Secret A'),
+  ('a2000000-0000-4000-8000-000000000002', 'c2000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'user', 'Secret B');
 
 insert into public.dictations (id, user_id, original_text, final_text, speech_language) values
   ('d1000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'dict a', 'Dict A.', 'en-IN'),
@@ -168,7 +168,7 @@ select throws_ok(
 select is(
   (with updated as (
     update public.messages set content = 'Tampered'
-    where id = 'm2000000-0000-4000-8000-000000000002'
+    where id = 'a2000000-0000-4000-8000-000000000002'
     returning 1
   ) select count(*)::int from updated),
   0,
@@ -177,7 +177,7 @@ select is(
 select is(
   (with deleted as (
     delete from public.messages
-    where id = 'm2000000-0000-4000-8000-000000000002'
+    where id = 'a2000000-0000-4000-8000-000000000002'
     returning 1
   ) select count(*)::int from deleted),
   0,
