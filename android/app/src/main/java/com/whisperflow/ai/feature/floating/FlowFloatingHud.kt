@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,9 +70,33 @@ fun FlowFloatingPill(
     characterEntry: CharacterEntry?,
     screenOff: Boolean,
     aiReady: Boolean,
+    opacity: Float = 0.95f,
+    minimized: Boolean = false,
     onFallbackTo2d: (String) -> Unit,
 ) {
     WhisperFlowTheme {
+        val effectiveAlpha = if (
+            flowStatus == FlowStatus.Listening ||
+            flowStatus == FlowStatus.Transcribing ||
+            flowStatus == FlowStatus.Error ||
+            state == CharacterState.Listening ||
+            state == CharacterState.Speaking
+        ) 1f else opacity.coerceIn(0.35f, 1f)
+
+        if (minimized) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(effectiveAlpha)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xEB0B0614), Color(0xEB1A0B33))))
+                    .border(1.5.dp, Brush.linearGradient(listOf(WfViolet, WfBlue)), RoundedCornerShape(999.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("✦", color = WfBlue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            return@WhisperFlowTheme
+        }
         val transition = rememberInfiniteTransition(label = "flowPill")
         val pulse by transition.animateFloat(
             initialValue = 0f,
@@ -128,6 +153,7 @@ fun FlowFloatingPill(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                .alpha(effectiveAlpha)
                 .clip(shape)
                 .background(bgBrush)
                 .border(1.5.dp, borderBrush, shape)

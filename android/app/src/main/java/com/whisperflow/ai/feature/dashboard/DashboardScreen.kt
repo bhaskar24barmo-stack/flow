@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.whisperflow.ai.BuildConfig
 import com.whisperflow.ai.core.design.GlassCard
 import com.whisperflow.ai.core.design.Skins
+import com.whisperflow.ai.core.permissions.OemSetupHelper
 import com.whisperflow.ai.core.permissions.PermissionChecks
 import com.whisperflow.ai.feature.floating.CharacterManifestLoader
 import com.whisperflow.ai.feature.floating.CharacterView
@@ -105,24 +106,33 @@ fun DashboardScreen(
     val overlay = remember(refresh) { PermissionChecks.overlayGranted(context) }
     val a11y = remember(refresh) { PermissionChecks.accessibilityEnabled(context) }
     val notif = remember(refresh) { PermissionChecks.notificationsGranted(context) }
+    val batteryIgnored = remember(refresh) { OemSetupHelper.isIgnoringBatteryOptimizations(context) }
+    val oemGuidance = remember { OemSetupHelper.getGuidance() }
     val imeEnabled = remember(refresh) { PermissionChecks.imeEnabled(context) }
     val imeSelected = remember(refresh) { PermissionChecks.imeSelected(context) }
+    val wasKilledExternally = !running && settings.overlayExpectedRunning && settings.overlayHeartbeatMs > 0L
 
     val steps = buildList {
-        add(SetupStep("Microphone", "Needed to hear you while you hold the assistant.", mic, "Allow") {
-            micLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-        })
-        add(SetupStep("Display over other apps", "Lets the character float above WhatsApp and other apps.", overlay, "Open settings") {
+        add(SetupStep("1. Display over other apps", "Lets the Flowba AI avatar float over every app.", overlay, "Allow") {
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
             )
         })
+        add(SetupStep("2. Microphone", "Needed for hold-to-talk & voice conversation.", mic, "Allow") {
+            micLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        })
         if (BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
-            add(SetupStep("Accessibility (typing)", "Lets WhisperFlow type your words into the focused text field.", a11y, "Enable") {
+            add(SetupStep("3. Accessibility (typing)", "Lets Flowba AI type directly into WhatsApp, Chrome, and other apps (password fields skipped).", a11y, "Enable") {
                 showA11yDisclosure = true
             })
         }
-        add(SetupStep("Notifications", "Shows the ongoing 'assistant active' notice Android requires.", notif, "Allow") {
+        add(SetupStep("4. Ignore battery optimization", "Keeps your floating avatar alive across standby & app switches.", batteryIgnored, "Allow") {
+            OemSetupHelper.openIgnoreBatteryOptimizations(context)
+        })
+        add(SetupStep("5. OEM Autostart (${oemGuidance.manufacturerLabel})", oemGuidance.steps, false, "Open settings") {
+            OemSetupHelper.openOemBackgroundSettings(context)
+        })
+        add(SetupStep("Notifications", "Shows persistent Pause / Open controls while Flowba AI is active.", notif, "Allow") {
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -155,13 +165,34 @@ fun DashboardScreen(
         }
 
         val ready = mic && overlay
+        if (wasKilledExternally && ready) {
+            GlassCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Assistant was stopped", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Android Force-stop or aggressive battery saver closed the floating avatar. Tap below to restart it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { OverlayService.start(context) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Tap to restart your assistant")
+                }
+            }
+        }
+
         if (running) {
             OutlinedButton(onClick = { OverlayService.stop(context) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Hide Flow overlay")
+                Text("Stop Flowba overlay")
             }
         } else {
             Button(onClick = { OverlayService.start(context) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                Text(if (ready) "Show Flow on screen" else "Grant microphone + overlay first")
+                Text(if (ready) "Show Flowba avatar on screen" else "Grant overlay + microphone first")
             }
         }
 

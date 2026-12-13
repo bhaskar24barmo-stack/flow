@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -50,6 +52,15 @@ class SettingsRepository @Inject constructor(
         val crashReporting = booleanPreferencesKey(SettingsCodec.KEY_CRASH_REPORTING)
         val aiPolish = booleanPreferencesKey(SettingsCodec.KEY_AI_POLISH)
         val useGroqWhisper = booleanPreferencesKey(SettingsCodec.KEY_USE_GROQ_WHISPER)
+        val avatarOpacity = floatPreferencesKey(SettingsCodec.KEY_AVATAR_OPACITY)
+        val ttsSpeed = floatPreferencesKey(SettingsCodec.KEY_TTS_SPEED)
+        val ttsVoiceName = stringPreferencesKey(SettingsCodec.KEY_TTS_VOICE_NAME)
+        val ttsLanguage = stringPreferencesKey(SettingsCodec.KEY_TTS_LANGUAGE)
+        val handsFreeTalk = booleanPreferencesKey(SettingsCodec.KEY_HANDS_FREE_TALK)
+        val overlayDesired = booleanPreferencesKey(SettingsCodec.KEY_OVERLAY_DESIRED)
+        val overlayExpected = booleanPreferencesKey(SettingsCodec.KEY_OVERLAY_EXPECTED)
+        val overlayHeartbeat = longPreferencesKey(SettingsCodec.KEY_OVERLAY_HEARTBEAT)
+        val overlayPaused = booleanPreferencesKey(SettingsCodec.KEY_OVERLAY_PAUSED)
     }
 
     override val settings: Flow<AppSettings> = context.dataStore.data
@@ -77,6 +88,15 @@ class SettingsRepository @Inject constructor(
                     SettingsCodec.KEY_CRASH_REPORTING to p[K.crashReporting],
                     SettingsCodec.KEY_AI_POLISH to p[K.aiPolish],
                     SettingsCodec.KEY_USE_GROQ_WHISPER to p[K.useGroqWhisper],
+                    SettingsCodec.KEY_AVATAR_OPACITY to p[K.avatarOpacity],
+                    SettingsCodec.KEY_TTS_SPEED to p[K.ttsSpeed],
+                    SettingsCodec.KEY_TTS_VOICE_NAME to p[K.ttsVoiceName],
+                    SettingsCodec.KEY_TTS_LANGUAGE to p[K.ttsLanguage],
+                    SettingsCodec.KEY_HANDS_FREE_TALK to p[K.handsFreeTalk],
+                    SettingsCodec.KEY_OVERLAY_DESIRED to p[K.overlayDesired],
+                    SettingsCodec.KEY_OVERLAY_EXPECTED to p[K.overlayExpected],
+                    SettingsCodec.KEY_OVERLAY_HEARTBEAT to p[K.overlayHeartbeat],
+                    SettingsCodec.KEY_OVERLAY_PAUSED to p[K.overlayPaused],
                 )
             )
         }
@@ -102,7 +122,31 @@ class SettingsRepository @Inject constructor(
             it[K.crashReporting] = s.crashReportingEnabled
             it[K.aiPolish] = s.aiPolishEnabled
             it[K.useGroqWhisper] = s.useGroqWhisper
+            it[K.avatarOpacity] = s.avatarOpacity.coerceIn(0.35f, 1.0f)
+            it[K.ttsSpeed] = s.ttsSpeed.coerceIn(0.75f, 1.5f)
+            it[K.ttsVoiceName] = s.ttsVoiceName
+            it[K.ttsLanguage] = s.ttsLanguageTag
+            it[K.handsFreeTalk] = s.handsFreeTalkEnabled
         }
+    }
+
+    suspend fun setOverlayLifecycleState(desired: Boolean, expectedRunning: Boolean, paused: Boolean = false) {
+        context.dataStore.edit {
+            it[K.overlayDesired] = desired
+            it[K.overlayExpected] = expectedRunning
+            it[K.overlayPaused] = paused
+            if (expectedRunning) {
+                it[K.overlayHeartbeat] = System.currentTimeMillis()
+            }
+        }
+    }
+
+    suspend fun updateOverlayHeartbeat(tsMs: Long) {
+        context.dataStore.edit { it[K.overlayHeartbeat] = tsMs }
+    }
+
+    suspend fun setHandsFreeTalkEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[K.handsFreeTalk] = enabled }
     }
 
     suspend fun setAiPolishEnabled(enabled: Boolean) {

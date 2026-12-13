@@ -25,6 +25,12 @@ class AppSettingsTest {
         assertFalse(d.cloudSyncEnabled)
         assertTrue(d.aiPolishEnabled)
         assertTrue(d.useGroqWhisper)
+        assertEquals(0.95f, d.avatarOpacity, 0.01f)
+        assertEquals(1.0f, d.ttsSpeed, 0.01f)
+        assertEquals("en-IN", d.ttsLanguageTag)
+        assertFalse(d.handsFreeTalkEnabled)
+        assertFalse(d.overlayDesiredEnabled)
+        assertFalse(d.overlayExpectedRunning)
     }
 
     @Test fun settingsCodecRoundTripPreservesAllFields() {
@@ -44,6 +50,15 @@ class AppSettingsTest {
             cloudSyncEnabled = true,
             aiPolishEnabled = false,
             useGroqWhisper = false,
+            avatarOpacity = 0.65f,
+            ttsSpeed = 1.25f,
+            ttsVoiceName = "en-in-voice",
+            ttsLanguageTag = "hi-IN",
+            handsFreeTalkEnabled = true,
+            overlayDesiredEnabled = true,
+            overlayExpectedRunning = true,
+            overlayHeartbeatMs = 12345L,
+            overlayPaused = true,
         )
         val map = SettingsCodec.toMap(custom)
         val restored = SettingsCodec.fromMap(map)

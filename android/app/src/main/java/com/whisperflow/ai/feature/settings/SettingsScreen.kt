@@ -68,6 +68,7 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
     val dataStatus by vm.dataStatus.collectAsState()
     val characterEntries = remember(context) { CharacterManifestLoader.loadFromAssets(context) }
     var sizeDraft by remember(s.characterSizeDp) { mutableFloatStateOf(s.characterSizeDp.toFloat()) }
+    var opacityDraft by remember(s.avatarOpacity) { mutableFloatStateOf(s.avatarOpacity) }
     var customPkg by remember { mutableStateOf("") }
     var pkgError by remember { mutableStateOf<String?>(null) }
     var showAppPicker by remember { mutableStateOf(false) }
@@ -226,6 +227,13 @@ fun SettingsScreen(vm: SettingsViewModel = hiltViewModel()) {
                 onValueChange = { sizeDraft = it },
                 onValueChangeFinished = { vm.save(s.copy(characterSizeDp = sizeDraft.toInt())) },
                 valueRange = 70f..180f
+            )
+            Text("Opacity: ${(opacityDraft * 100).toInt()}%")
+            Slider(
+                value = opacityDraft,
+                onValueChange = { opacityDraft = it },
+                onValueChangeFinished = { vm.save(s.copy(avatarOpacity = opacityDraft.coerceIn(0.35f, 1f))) },
+                valueRange = 0.35f..1.0f
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Roam around the screen")

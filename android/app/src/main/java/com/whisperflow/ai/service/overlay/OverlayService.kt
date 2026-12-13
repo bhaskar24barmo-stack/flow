@@ -4,6 +4,7 @@ import android.Manifest
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -26,7 +27,9 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
@@ -162,6 +165,9 @@ class OverlayService : Service() {
     private val partialSpeechText = MutableStateFlow("")
     private val liveStageMessage = MutableStateFlow("Listening…")
     private val screenOffState = MutableStateFlow(false)
+    private val minimizedState = MutableStateFlow(false)
+    private val pausedState = MutableStateFlow(false)
+    private val sensitiveHiddenState = MutableStateFlow(false)
     private var characterEntries: List<CharacterEntry> = emptyList()
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -176,10 +182,12 @@ class OverlayService : Service() {
     private var moveAnimator: ValueAnimator? = null
     private var roamJob: Job? = null
     private var sleepJob: Job? = null
+    private var monitorJob: Job? = null
     private var processingJob: Job? = null
     private var translateJob: Job? = null
     private var rewriteJob: Job? = null
     private var lastInteraction = SystemClock.elapsedRealtime()
+    private var preKeyboardY: Int? = null
 
     // gesture state
     private var touchSlop = 0
@@ -259,15 +267,47 @@ class OverlayService : Service() {
             ACTION_STOP -> {
                 AppLogger.i(TAG, "Kill switch triggered (ACTION_STOP)")
                 statusResetJob?.cancel()
+                monitorJob?.cancel()
                 engine.cancel()
                 voiceSpeaker.stop()
                 dictating = false
                 dismissLiveTranscriptWindow()
                 dismissQuickMenu()
                 dismissBubble()
+                scope.launch {
+                    settingsRepository.setOverlayLifecycleState(desired = false, expectedRunning = false, paused = false)
+                }
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
+            }
+
+            ACTION_PAUSE -> {
+                AppLogger.i(TAG, "Overlay paused from notification")
+                pausedState.value = true
+                engine.cancel()
+                voiceSpeaker.stop()
+                dictating = false
+                dismissLiveTranscriptWindow()
+                dismissQuickMenu()
+                dismissBubble()
+                applyAvatarVisibility()
+                refreshNotification()
+                scope.launch {
+                    settingsRepository.setOverlayLifecycleState(desired = true, expectedRunning = true, paused = true)
+                }
+                return START_STICKY
+            }
+
+            ACTION_RESUME -> {
+                AppLogger.i(TAG, "Overlay resumed from notification")
+                pausedState.value = false
+                applyAvatarVisibility()
+                refreshNotification()
+                scope.launch {
+                    settingsRepository.setOverlayLifecycleState(desired = true, expectedRunning = true, paused = false)
+                }
+                return START_STICKY
             }
 
             ACTION_BUBBLE_EDIT_RESULT -> {
@@ -333,11 +373,19 @@ class OverlayService : Service() {
             scope.launch {
                 try {
                     settingsState.value = settingsRepository.settings.first()
+                    pausedState.value = settingsState.value.overlayPaused
+                    settingsRepository.setOverlayLifecycleState(
+                        desired = true,
+                        expectedRunning = true,
+                        paused = pausedState.value,
+                    )
                     addOverlay()
+                    applyAvatarVisibility()
                     _isRunning.value = true
                     AppLogger.i(TAG, "Floating overlay started")
                     observeSettings()
                     startSleepWatcher()
+                    startHeartbeatAndContextMonitor()
                     scheduleRoaming()
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "Failed to add overlay", e)
@@ -382,6 +430,7 @@ class OverlayService : Service() {
                 val cfg by settingsState.collectAsState()
                 val session by authRepository.session.collectAsState()
                 val isScreenOff by screenOffState.collectAsState()
+                val isMinimized by minimizedState.collectAsState()
                 val entry = CharacterManifestLoader.findById(characterEntries, cfg.selectedCharacterId)
                 FlowFloatingPill(
                     state = st,
@@ -393,6 +442,8 @@ class OverlayService : Service() {
                     characterEntry = entry,
                     screenOff = isScreenOff,
                     aiReady = cfg.aiPolishEnabled && session != null && aiRepository.unavailableReason() == null,
+                    opacity = cfg.avatarOpacity,
+                    minimized = isMinimized,
                     onFallbackTo2d = { reason ->
                         AppLogger.w(TAG, "Falling back to 2D renderer: $reason")
                         toast("3D character unavailable on this GPU; using 2D mode")
@@ -612,7 +663,7 @@ class OverlayService : Service() {
                         QuickActionMenu(
                             isSignedIn = session != null,
                             hasAccessibilityFeatures = com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES,
-                            onChat = {
+                            onTalk = {
                                 dismissQuickMenu()
                                 openApp(openChat = true)
                             },
@@ -628,6 +679,10 @@ class OverlayService : Service() {
                                 dismissQuickMenu()
                                 openLatestDraftForAction(autoTranslate = true)
                             },
+                            onSummarize = {
+                                dismissQuickMenu()
+                                openLatestDraftForAction(autoTranslate = false, autoSummarize = true)
+                            },
                             onScreenAi = {
                                 dismissQuickMenu()
                                 launchScreenIntelligence()
@@ -635,6 +690,10 @@ class OverlayService : Service() {
                             onCommand = {
                                 dismissQuickMenu()
                                 PhoneOperatorActivity.launch(this@OverlayService)
+                            },
+                            onMinimize = {
+                                dismissQuickMenu()
+                                toggleMinimized(true)
                             },
                             onOpenApp = {
                                 dismissQuickMenu()
@@ -717,25 +776,29 @@ class OverlayService : Service() {
         ScreenIntelligenceActivity.launch(this)
     }
 
-    private fun openLatestDraftForAction(autoTranslate: Boolean) {
+    private fun openLatestDraftForAction(
+        autoTranslate: Boolean,
+        autoSummarize: Boolean = false,
+    ) {
         scope.launch {
             val existing = bubbleDraft.value.draftText
             val latest = if (existing.isNotBlank()) null else dictationDao.getLatest()
             val text = existing.ifBlank { latest?.finalText.orEmpty() }
             if (text.isBlank()) {
-                toast("Hold the assistant to dictate first")
+                toast("Hold the avatar to dictate first")
                 return@launch
             }
             bubbleDraft.value = BubbleDraft(
                 rawText = latest?.originalText ?: text,
                 draftText = text,
                 translatedTo = latest?.translatedTo,
-                statusMessage = if (autoTranslate) null else "Tap Rewrite ▾ to choose tone or grammar",
+                statusMessage = if (autoTranslate || autoSummarize) null else "Tap AI Polish ✨ or Tone ▾",
                 visible = true,
             )
             showBubbleWindow()
-            if (autoTranslate) {
-                onBubbleTranslate()
+            when {
+                autoTranslate -> onBubbleTranslate()
+                autoSummarize -> onBubbleSummarize()
             }
         }
     }
@@ -965,14 +1028,13 @@ class OverlayService : Service() {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 ui.removeCallbacks(longPress)
                 val cancelled = e.actionMasked == MotionEvent.ACTION_CANCEL
-                val tappedMenuZone = (e.rawX - lp.x) >= (lp.width - dp(40))
                 when {
                     holding -> endDictation(cancelled)
                     dragging -> snapToEdge()
-                    !cancelled && dictating -> endDictation(cancelled = false)
+                    !cancelled && minimizedState.value -> toggleMinimized(false)
                     !cancelled && voiceSpeaker.isSpeaking.value -> voiceSpeaker.stop()
-                    !cancelled && tappedMenuZone -> toggleQuickMenu()
-                    !cancelled -> beginDictation()
+                    !cancelled && dictating -> endDictation(cancelled = false)
+                    !cancelled -> toggleQuickMenu()
                 }
                 holding = false
                 dragging = false
@@ -1289,10 +1351,110 @@ class OverlayService : Service() {
 
     // ---------------------------------------------------------------- movement, roaming, sleep
 
-    private fun pillDimensions(sizeDp: Int): Pair<Int, Int> {
+    private fun pillDimensions(sizeDp: Int, minimized: Boolean = minimizedState.value): Pair<Int, Int> {
+        if (minimized) return dp(32) to dp(54)
         val width = dp((sizeDp * 1.65f).roundToInt().coerceIn(166, 232))
         val height = dp((sizeDp * 0.54f).roundToInt().coerceIn(52, 68))
         return width to height
+    }
+
+    private fun toggleMinimized(minimize: Boolean) {
+        minimizedState.value = minimize
+        val lp = params ?: return
+        val (w, h) = pillDimensions(settingsState.value.characterSizeDp, minimize)
+        lp.width = w
+        lp.height = h
+        val (maxX, maxY) = bounds(w, h)
+        lp.x = lp.x.coerceIn(0, maxX)
+        lp.y = lp.y.coerceIn(0, maxY)
+        updateLayout()
+        snapToEdge()
+    }
+
+    private fun startHeartbeatAndContextMonitor() {
+        monitorJob?.cancel()
+        monitorJob = scope.launch {
+            var ticks = 0
+            while (isActive) {
+                delay(700L)
+                ticks++
+                if (ticks % 21 == 0) {
+                    settingsRepository.updateOverlayHeartbeat(System.currentTimeMillis())
+                }
+                evaluatePrivacyAndKeyboardNudge()
+            }
+        }
+    }
+
+    private fun evaluatePrivacyAndKeyboardNudge() {
+        val cfg = settingsState.value
+        val km = getSystemService(KeyguardManager::class.java)
+        val lockScreen = km?.isKeyguardLocked == true
+        val a11y = com.whisperflow.ai.service.accessibility.WhisperAccessibilityService.instance
+        val activePkg = a11y?.activeWindowPackage()
+        val passwordFocused = a11y?.isPasswordFieldFocused() == true
+
+        val sensitive = OverlayPrivacyAndPlacement.shouldHideAvatar(
+            isLockScreen = lockScreen,
+            activePackageName = activePkg,
+            isPasswordFocused = passwordFocused,
+            blockedPackages = cfg.blockedPackages,
+            blocklistEnabled = cfg.blocklistEnabled,
+        )
+        if (sensitiveHiddenState.value != sensitive) {
+            sensitiveHiddenState.value = sensitive
+            if (sensitive) {
+                dismissQuickMenu()
+                dismissLiveTranscriptWindow()
+            }
+            applyAvatarVisibility()
+        }
+
+        val lp = params ?: return
+        val imeOpen = com.whisperflow.ai.service.ime.WhisperInputMethodService.isInputViewOpen ||
+            (a11y?.isImeWindowVisible() == true) ||
+            detectSystemImeInsetPx() > 0
+
+        if (imeOpen && !dragging && !holding) {
+            val safeY = OverlayPrivacyAndPlacement.computeKeyboardSafeY(
+                currentY = lp.y,
+                avatarHeightPx = lp.height,
+                screenHeightPx = resources.displayMetrics.heightPixels,
+                keyboardVisible = true,
+                imeBottomInsetPx = detectSystemImeInsetPx(),
+                marginPx = dp(12),
+            )
+            if (safeY < lp.y) {
+                if (preKeyboardY == null) preKeyboardY = lp.y
+                lp.y = safeY
+                updateLayout()
+            }
+        } else if (!imeOpen && preKeyboardY != null) {
+            val (_, maxY) = bounds(lp.width, lp.height)
+            lp.y = (preKeyboardY ?: lp.y).coerceIn(0, maxY)
+            preKeyboardY = null
+            updateLayout()
+        }
+    }
+
+    private fun detectSystemImeInsetPx(): Int {
+        if (Build.VERSION.SDK_INT >= 30) {
+            return runCatching {
+                val metrics = windowManager.currentWindowMetrics
+                val insets = metrics.windowInsets
+                if (insets.isVisible(WindowInsets.Type.ime())) {
+                    insets.getInsets(WindowInsets.Type.ime()).bottom
+                } else {
+                    0
+                }
+            }.getOrDefault(0)
+        }
+        return 0
+    }
+
+    private fun applyAvatarVisibility() {
+        val hide = pausedState.value || sensitiveHiddenState.value
+        rootView?.visibility = if (hide) View.GONE else View.VISIBLE
     }
 
     private fun bounds(widthPx: Int, heightPx: Int): Pair<Int, Int> {
@@ -1408,11 +1570,25 @@ class OverlayService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val paused = pausedState.value
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val pauseResumeAction = if (paused) {
+            PendingIntent.getService(
+                this, 4,
+                Intent(this, OverlayService::class.java).setAction(ACTION_RESUME),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        } else {
+            PendingIntent.getService(
+                this, 5,
+                Intent(this, OverlayService::class.java).setAction(ACTION_PAUSE),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        }
         val stop = PendingIntent.getService(
             this, 1,
             Intent(this, OverlayService::class.java).setAction(ACTION_STOP),
@@ -1420,13 +1596,22 @@ class OverlayService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Flow is active")
-            .setContentText("Tap or hold the floating Flow pill to dictate")
+            .setContentTitle(if (paused) "Flowba AI paused" else "Flowba AI is active")
+            .setContentText(if (paused) "Tap Resume to show floating avatar" else "Tap avatar for menu · Hold to speak")
             .setContentIntent(open)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop & Turn Off", stop)
+            .addAction(0, "Open", open)
+            .addAction(0, if (paused) "Resume" else "Pause", pauseResumeAction)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
+    }
+
+    private fun refreshNotification() {
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            nm.notify(NOTIFICATION_ID, buildNotification())
+        }
     }
 
     private fun showRecoveryNotification(reason: String) {
@@ -1466,6 +1651,7 @@ class OverlayService : Service() {
         ui.removeCallbacksAndMessages(null)
         roamJob?.cancel()
         sleepJob?.cancel()
+        monitorJob?.cancel()
         processingJob?.cancel()
         statusResetJob?.cancel()
         translateJob?.cancel()
@@ -1499,6 +1685,8 @@ class OverlayService : Service() {
         private const val SLEEP_AFTER_MS = 90_000L
 
         const val ACTION_STOP = "com.whisperflow.ai.action.STOP"
+        const val ACTION_PAUSE = "com.whisperflow.ai.action.PAUSE"
+        const val ACTION_RESUME = "com.whisperflow.ai.action.RESUME"
         const val ACTION_BUBBLE_EDIT_RESULT = "com.whisperflow.ai.action.BUBBLE_EDIT_RESULT"
         const val ACTION_BUBBLE_EDIT_RESTORE = "com.whisperflow.ai.action.BUBBLE_EDIT_RESTORE"
         const val EXTRA_EDITED_TEXT = "extra_edited_text"

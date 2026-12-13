@@ -31,18 +31,20 @@ import androidx.compose.ui.unit.dp
 import com.whisperflow.ai.core.design.WhisperFlowTheme
 
 /**
- * Compact floating quick-action menu displayed on tap of the floating character.
+ * Compact floating quick-action menu displayed on tap of the floating Flowba AI avatar.
  */
 @Composable
 fun QuickActionMenu(
     isSignedIn: Boolean,
     hasAccessibilityFeatures: Boolean = true,
-    onChat: () -> Unit,
+    onTalk: () -> Unit = {},
     onDictate: () -> Unit,
     onRewrite: () -> Unit,
     onTranslate: () -> Unit,
+    onSummarize: () -> Unit = {},
     onScreenAi: () -> Unit,
     onCommand: () -> Unit,
+    onMinimize: () -> Unit = {},
     onOpenApp: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -64,13 +66,13 @@ fun QuickActionMenu(
             ) {
                 Column {
                     Text(
-                        text = "Flow Quick Actions",
+                        text = "Flowba AI",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                     )
                     Text(
-                        text = if (isSignedIn) "OpenRouter AI ready · Tap pill to talk" else "Sign in for AI · Tap pill to talk",
+                        text = if (isSignedIn) "Groq STT + AI ready · Hold to talk" else "Device STT · Sign in for AI",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -90,6 +92,15 @@ fun QuickActionMenu(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
+                    onClick = onTalk,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp),
+                ) {
+                    Text("Talk", style = MaterialTheme.typography.labelMedium)
+                }
+                Button(
                     onClick = onDictate,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier
@@ -97,15 +108,6 @@ fun QuickActionMenu(
                         .height(36.dp),
                 ) {
                     Text("Dictate", style = MaterialTheme.typography.labelMedium)
-                }
-                OutlinedButton(
-                    onClick = onChat,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp),
-                ) {
-                    Text("Chat", style = MaterialTheme.typography.labelMedium)
                 }
             }
 
@@ -115,7 +117,7 @@ fun QuickActionMenu(
             ) {
                 OutlinedButton(
                     onClick = onRewrite,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(36.dp),
@@ -124,12 +126,21 @@ fun QuickActionMenu(
                 }
                 OutlinedButton(
                     onClick = onTranslate,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(36.dp),
                 ) {
                     Text("Translate", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(
+                    onClick = onSummarize,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp),
+                ) {
+                    Text("Summarize", style = MaterialTheme.typography.labelMedium)
                 }
             }
 
@@ -159,14 +170,28 @@ fun QuickActionMenu(
                 }
             }
 
-            OutlinedButton(
-                onClick = onOpenApp,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Open Flow", style = MaterialTheme.typography.labelMedium)
+                OutlinedButton(
+                    onClick = onMinimize,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp),
+                ) {
+                    Text("Minimize", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(
+                    onClick = onOpenApp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp),
+                ) {
+                    Text("Open App", style = MaterialTheme.typography.labelMedium)
+                }
             }
             Spacer(Modifier.height(0.dp))
         }

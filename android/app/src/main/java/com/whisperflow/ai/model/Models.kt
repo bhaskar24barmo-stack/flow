@@ -65,6 +65,15 @@ data class AppSettings(
     val crashReportingEnabled: Boolean = false,
     val aiPolishEnabled: Boolean = true,
     val useGroqWhisper: Boolean = true,
+    val avatarOpacity: Float = 0.95f,
+    val ttsSpeed: Float = 1.0f,
+    val ttsVoiceName: String = "",
+    val ttsLanguageTag: String = "en-IN",
+    val handsFreeTalkEnabled: Boolean = false,
+    val overlayDesiredEnabled: Boolean = false,
+    val overlayExpectedRunning: Boolean = false,
+    val overlayHeartbeatMs: Long = 0L,
+    val overlayPaused: Boolean = false,
 )
 
 /**
@@ -92,6 +101,15 @@ object SettingsCodec {
     const val KEY_CRASH_REPORTING = "crash_reporting_enabled"
     const val KEY_AI_POLISH = "ai_polish_enabled"
     const val KEY_USE_GROQ_WHISPER = "use_groq_whisper"
+    const val KEY_AVATAR_OPACITY = "avatar_opacity"
+    const val KEY_TTS_SPEED = "tts_speed"
+    const val KEY_TTS_VOICE_NAME = "tts_voice_name"
+    const val KEY_TTS_LANGUAGE = "tts_language_tag"
+    const val KEY_HANDS_FREE_TALK = "hands_free_talk_enabled"
+    const val KEY_OVERLAY_DESIRED = "overlay_desired_enabled"
+    const val KEY_OVERLAY_EXPECTED = "overlay_expected_running"
+    const val KEY_OVERLAY_HEARTBEAT = "overlay_heartbeat_ms"
+    const val KEY_OVERLAY_PAUSED = "overlay_paused"
 
     fun toMap(s: AppSettings): Map<String, Any> = mapOf(
         KEY_SPEECH to s.speechLanguage,
@@ -114,6 +132,15 @@ object SettingsCodec {
         KEY_CRASH_REPORTING to s.crashReportingEnabled,
         KEY_AI_POLISH to s.aiPolishEnabled,
         KEY_USE_GROQ_WHISPER to s.useGroqWhisper,
+        KEY_AVATAR_OPACITY to s.avatarOpacity.coerceIn(0.35f, 1.0f),
+        KEY_TTS_SPEED to s.ttsSpeed.coerceIn(0.75f, 1.5f),
+        KEY_TTS_VOICE_NAME to s.ttsVoiceName,
+        KEY_TTS_LANGUAGE to s.ttsLanguageTag,
+        KEY_HANDS_FREE_TALK to s.handsFreeTalkEnabled,
+        KEY_OVERLAY_DESIRED to s.overlayDesiredEnabled,
+        KEY_OVERLAY_EXPECTED to s.overlayExpectedRunning,
+        KEY_OVERLAY_HEARTBEAT to s.overlayHeartbeatMs,
+        KEY_OVERLAY_PAUSED to s.overlayPaused,
     )
 
     fun fromMap(values: Map<String, Any?>): AppSettings {
@@ -141,6 +168,15 @@ object SettingsCodec {
             crashReportingEnabled = values[KEY_CRASH_REPORTING] as? Boolean ?: d.crashReportingEnabled,
             aiPolishEnabled = values[KEY_AI_POLISH] as? Boolean ?: d.aiPolishEnabled,
             useGroqWhisper = values[KEY_USE_GROQ_WHISPER] as? Boolean ?: d.useGroqWhisper,
+            avatarOpacity = ((values[KEY_AVATAR_OPACITY] as? Number)?.toFloat() ?: d.avatarOpacity).coerceIn(0.35f, 1.0f),
+            ttsSpeed = ((values[KEY_TTS_SPEED] as? Number)?.toFloat() ?: d.ttsSpeed).coerceIn(0.75f, 1.5f),
+            ttsVoiceName = (values[KEY_TTS_VOICE_NAME] as? String) ?: d.ttsVoiceName,
+            ttsLanguageTag = (values[KEY_TTS_LANGUAGE] as? String)?.takeIf { it.isNotBlank() } ?: d.ttsLanguageTag,
+            handsFreeTalkEnabled = values[KEY_HANDS_FREE_TALK] as? Boolean ?: d.handsFreeTalkEnabled,
+            overlayDesiredEnabled = values[KEY_OVERLAY_DESIRED] as? Boolean ?: d.overlayDesiredEnabled,
+            overlayExpectedRunning = values[KEY_OVERLAY_EXPECTED] as? Boolean ?: d.overlayExpectedRunning,
+            overlayHeartbeatMs = (values[KEY_OVERLAY_HEARTBEAT] as? Number)?.toLong() ?: d.overlayHeartbeatMs,
+            overlayPaused = values[KEY_OVERLAY_PAUSED] as? Boolean ?: d.overlayPaused,
         )
     }
 }

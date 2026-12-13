@@ -199,6 +199,7 @@ class WhisperInputMethodService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        isInputViewOpen = true
         updateLangButton()
         when {
             isPasswordEditor(info) -> setStatus(getString(R.string.ime_status_password_blocked))
@@ -209,6 +210,7 @@ class WhisperInputMethodService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        isInputViewOpen = false
         cancelDictation()
     }
 
@@ -402,8 +404,12 @@ class WhisperInputMethodService : InputMethodService() {
         }
     }
 
-    private companion object {
-        const val TAG = "WhisperIME"
-        const val HOLD_THRESHOLD_MS = 350L
+    companion object {
+        @Volatile
+        var isInputViewOpen: Boolean = false
+            private set
+
+        private const val TAG = "WhisperIME"
+        private const val HOLD_THRESHOLD_MS = 350L
     }
 }

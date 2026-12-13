@@ -4,10 +4,12 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.whisperflow.ai.core.diagnostics.AppLogger
 import com.whisperflow.ai.core.screen.ScreenExtractionResult
 import com.whisperflow.ai.core.screen.ScreenRedactor
 import com.whisperflow.ai.core.screen.ScreenSource
+import com.whisperflow.ai.core.text.TextInserter
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
@@ -112,6 +114,15 @@ class WhisperAccessibilityService : AccessibilityService() {
         root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { if (it.isEditable) return it }
         return searchEditable(root, depth = 0, visited = intArrayOf(0))
     }
+
+    fun isPasswordFieldFocused(): Boolean = runCatching {
+        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        focused.isPassword || TextInserter.isPasswordInputType(focused.inputType)
+    }.getOrDefault(false)
+
+    fun isImeWindowVisible(): Boolean = runCatching {
+        windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    }.getOrDefault(false)
 
     private fun searchEditable(
         node: AccessibilityNodeInfo,
