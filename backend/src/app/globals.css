@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #07050d;
+  color: #f8fafc;
+}
+
+body {
+  min-height: 100vh;
+  background-color: #07050d;
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(124, 58, 237, 0.22), transparent 40%),
+    radial-gradient(circle at 85% 20%, rgba(59, 130, 246, 0.18), transparent 38%),
+    radial-gradient(circle at 50% 85%, rgba(76, 29, 149, 0.16), transparent 45%);
+  background-attachment: fixed;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .glass-card {
+    @apply rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)];
+  }
+
+  .glass-card-hover {
+    @apply glass-card transition duration-300 hover:border-electric/40 hover:bg-white/[0.06] hover:shadow-[0_12px_40px_rgba(59,130,246,0.16)];
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-electric to-violetglow px-5 py-3 text-sm font-semibold text-white shadow-[0_0_24px_rgba(59,130,246,0.35)] transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric-light focus-visible:ring-offset-2 focus-visible:ring-offset-obsidian;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-5 py-3 text-sm font-semibold text-slate-100 backdrop-blur-md transition hover:border-electric-light/50 hover:bg-white/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric-light focus-visible:ring-offset-2 focus-visible:ring-offset-obsidian;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-float,
+  .animate-pulse-ring,
+  .animate-pulse-slow {
+    animation: none !important;
+  }
+}
