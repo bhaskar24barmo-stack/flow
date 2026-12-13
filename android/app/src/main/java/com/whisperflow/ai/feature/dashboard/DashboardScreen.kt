@@ -1,0 +1,282 @@
+package com.whisperflow.ai.feature.dashboard
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.whisperflow.ai.core.design.GlassCard
+import com.whisperflow.ai.core.design.Skins
+import com.whisperflow.ai.core.permissions.PermissionChecks
+import com.whisperflow.ai.feature.floating.CharacterManifestLoader
+import com.whisperflow.ai.feature.floating.CharacterView
+import com.whisperflow.ai.feature.operator.PhoneOperatorActivity
+import com.whisperflow.ai.feature.screen.ScreenIntelligenceActivity
+import com.whisperflow.ai.feature.settings.SettingsViewModel
+import com.whisperflow.ai.model.CharacterState
+import com.whisperflow.ai.service.overlay.OverlayService
+
+private data class SetupStep(
+    val title: String,
+    val description: String,
+    val done: Boolean,
+    val actionLabel: String,
+    val action: () -> Unit,
+)
+
+@Composable
+fun DashboardScreen(settingsVm: SettingsViewModel = hiltViewModel()) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var refresh by remember { mutableIntStateOf(0) }
+    var showA11yDisclosure by remember { mutableStateOf(false) }
+    var testText by remember { mutableStateOf("") }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+
+    val running by OverlayService.isRunning.collectAsState()
+    val settings by settingsVm.settings.collectAsState()
+    val characterEntries = remember(context) { CharacterManifestLoader.loadFromAssets(context) }
+    val selectedEntry = remember(characterEntries, settings.selectedCharacterId) {
+        CharacterManifestLoader.findById(characterEntries, settings.selectedCharacterId)
+    }
+
+    val mic = remember(refresh) { PermissionChecks.micGranted(context) }
+    val overlay = remember(refresh) { PermissionChecks.overlayGranted(context) }
+    val a11y = remember(refresh) { PermissionChecks.accessibilityEnabled(context) }
+    val notif = remember(refresh) { PermissionChecks.notificationsGranted(context) }
+    val imeEnabled = remember(refresh) { PermissionChecks.imeEnabled(context) }
+    val imeSelected = remember(refresh) { PermissionChecks.imeSelected(context) }
+
+    val steps = listOf(
+        SetupStep("Microphone", "Needed to hear you while you hold the assistant.", mic, "Allow") {
+            micLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        },
+        SetupStep("Display over other apps", "Lets the character float above WhatsApp and other apps.", overlay, "Open settings") {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+            )
+        },
+        SetupStep("Accessibility (typing)", "Lets WhisperFlow type your words into the focused text field.", a11y, "Enable") {
+            showA11yDisclosure = true
+        },
+        SetupStep("Notifications", "Shows the ongoing 'assistant active' notice Android requires.", notif, "Allow") {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+    )
+
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(96.dp)) {
+                CharacterView(
+                    state = if (running) CharacterState.Idle else CharacterState.Sleeping,
+                    level = 0f,
+                    walking = false,
+                    skin = Skins.get(settings.skin),
+                    use3d = settings.renderer3dEnabled,
+                    characterEntry = selectedEntry,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("WhisperFlow AI", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    if (running) "Assistant is floating. Hold it and speak." else "Assistant is resting.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        val ready = mic && overlay
+        if (running) {
+            OutlinedButton(onClick = { OverlayService.stop(context) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Dismiss assistant")
+            }
+        } else {
+            Button(onClick = { OverlayService.start(context) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                Text(if (ready) "Summon assistant" else "Grant microphone + overlay first")
+            }
+        }
+
+        GlassCard {
+            Text("Setup", style = MaterialTheme.typography.titleMedium)
+            steps.forEach { step ->
+                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (step.done) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = if (step.done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(step.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(step.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (!step.done) {
+                        TextButton(onClick = step.action) { Text(step.actionLabel) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "If the Accessibility switch is greyed out (sideloaded app, Android 13+): " +
+                    "Settings > Apps > WhisperFlow AI > ⋮ > Allow restricted settings, then try again.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { openBatterySettings(context) }) { Text("Battery: allow background running") }
+        }
+
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (imeEnabled) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = if (imeEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Fallback Keyboard (IME)", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when {
+                            imeSelected -> "WhisperFlow Voice Keyboard is enabled and currently active."
+                            imeEnabled -> "Enabled! Switch to it whenever an app blocks accessibility typing."
+                            else -> "Optional backup keyboard that types directly into any app without Accessibility."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                }) {
+                    Text(if (imeEnabled) "Keyboard settings" else "Enable keyboard")
+                }
+                Button(
+                    onClick = {
+                        context.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+                    },
+                    enabled = imeEnabled,
+                ) {
+                    Text("Switch keyboard")
+                }
+            }
+        }
+
+        GlassCard {
+            Text("Assistant Tools", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { ScreenIntelligenceActivity.launch(context) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Screen AI")
+                }
+                Button(
+                    onClick = { PhoneOperatorActivity.launch(context) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Phone Operator")
+                }
+            }
+        }
+
+        GlassCard {
+            Text("Try it here", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = testText,
+                onValueChange = { testText = it },
+                label = { Text("Tap here, then hold the floating assistant and speak") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    if (showA11yDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showA11yDisclosure = false },
+            title = { Text("Accessibility access") },
+            text = {
+                Text(
+                    "WhisperFlow uses Android's Accessibility service only to type the words you dictate " +
+                        "into the text field you are using. It acts only when you hold the floating assistant, " +
+                        "never reads or types into password fields, and does not collect or send screen content."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showA11yDisclosure = false
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { showA11yDisclosure = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+private fun openBatterySettings(context: Context) {
+    runCatching {
+        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+}

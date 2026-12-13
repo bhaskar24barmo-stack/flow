@@ -1,0 +1,20 @@
+{
+  "characters": [
+    {
+      "id": "whisper_orb",
+      "name": "Whisper Orb",
+      "description": "Default low-poly floating assistant orb with animated visor and jaw.",
+      "file": "whisper_orb.glb",
+      "skinIndex": 0,
+      "jawNodeName": "Jaw",
+      "clips": {
+        "idle": "idle",
+        "listen": "listen",
+        "think": "think",
+        "talk": "talk",
+        "sleep": "sleep",
+        "walk": "walk"
+      }
+    }
+  ]
+}
