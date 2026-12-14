@@ -42,15 +42,21 @@ class GroqSpeechEngine(
     private var activeLanguageTag: String = "en-IN"
     private var usingFallback = false
     private var uploadJob: Job? = null
+    @Volatile private var cloudCooldownUntilMs: Long = 0L
 
     override fun start(languageTag: String, listener: SpeechEngine.Listener) {
         cancel()
         this.listener = listener
         this.activeLanguageTag = languageTag
 
-        if (!shouldUseCloud() || !isOnline()) {
+        val now = System.currentTimeMillis()
+        val inCooldown = now < cloudCooldownUntilMs
+        if (!shouldUseCloud() || !isOnline() || inCooldown) {
             usingFallback = true
-            AppLogger.i(TAG, "GroqSpeechEngine falling back to AndroidSpeechEngine (cloud=${shouldUseCloud()}, online=${isOnline()})")
+            AppLogger.i(
+                TAG,
+                "GroqSpeechEngine falling back to AndroidSpeechEngine (cloud=${shouldUseCloud()}, online=${isOnline()}, cooldown=$inCooldown)"
+            )
             fallbackEngine.start(languageTag, listener)
             return
         }
@@ -120,17 +126,23 @@ class GroqSpeechEngine(
         fallbackEngine.release()
     }
 
-    private fun mapSttError(err: Throwable): SpeechError = when (err) {
-        is SttError.NoInternet -> SpeechError.Network
-        is SttError.Unauthorized, is SttError.InvalidKey -> SpeechError.Unauthorized
-        is SttError.RateLimited -> SpeechError.RateLimited
-        is SttError.ClipTooShort -> SpeechError.ClipTooShort
-        is SttError.EmptyResult -> SpeechError.NoMatch
-        else -> SpeechError.Other
+    private fun mapSttError(err: Throwable): SpeechError {
+        if (err is SttError.InvalidKey || err is SttError.NotConfigured || err is SttError.ServerError) {
+            cloudCooldownUntilMs = System.currentTimeMillis() + CLOUD_COOLDOWN_MS
+        }
+        return when (err) {
+            is SttError.NoInternet -> SpeechError.Network
+            is SttError.Unauthorized, is SttError.InvalidKey -> SpeechError.Unauthorized
+            is SttError.RateLimited -> SpeechError.RateLimited
+            is SttError.ClipTooShort -> SpeechError.ClipTooShort
+            is SttError.EmptyResult -> SpeechError.NoMatch
+            else -> SpeechError.Other
+        }
     }
 
     companion object {
         private const val TAG = "GroqSpeechEngine"
+        private const val CLOUD_COOLDOWN_MS = 60_000L
 
         fun isDeviceOnline(context: Context): Boolean = runCatching {
             val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true

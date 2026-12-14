@@ -50,6 +50,7 @@ import androidx.core.content.ContextCompat
 import com.whisperflow.ai.core.design.WhisperFlowTheme
 import com.whisperflow.ai.core.operator.CommandParser
 import com.whisperflow.ai.core.operator.IntentActionExecutor
+import com.whisperflow.ai.core.operator.OperatorActionType
 import com.whisperflow.ai.core.operator.ValidatedAction
 import com.whisperflow.ai.core.voice.AndroidSpeechEngine
 import com.whisperflow.ai.core.voice.SpeechEngine
@@ -135,17 +136,34 @@ private fun PhoneOperatorSheet(
         scope.launch {
             commandParser.parse(trimmed)
                 .onSuccess { validated ->
-                    pendingAction = trimmed to validated
-                    operatorLogDao.insert(
-                        OperatorLogEntity(
-                            createdAt = System.currentTimeMillis(),
-                            rawCommand = trimmed,
-                            actionType = validated.command.action.name,
-                            summary = validated.summary,
-                            status = "PROPOSED",
-                            detail = "Awaiting user confirmation",
+                    val needsConfirm = validated.command.action == OperatorActionType.DIAL_CALL ||
+                        validated.command.action == OperatorActionType.COMPOSE_MESSAGE
+                    if (needsConfirm) {
+                        pendingAction = trimmed to validated
+                        operatorLogDao.insert(
+                            OperatorLogEntity(
+                                createdAt = System.currentTimeMillis(),
+                                rawCommand = trimmed,
+                                actionType = validated.command.action.name,
+                                summary = validated.summary,
+                                status = "PROPOSED",
+                                detail = "Awaiting user confirmation",
+                            )
                         )
-                    )
+                    } else {
+                        val execResult = executor.execute(validated, settings.operatorA11yFallbackConsented)
+                        statusMessage = execResult.detail
+                        operatorLogDao.insert(
+                            OperatorLogEntity(
+                                createdAt = System.currentTimeMillis(),
+                                rawCommand = trimmed,
+                                actionType = validated.command.action.name,
+                                summary = validated.summary,
+                                status = if (execResult.success) "EXECUTED" else "FAILED",
+                                detail = execResult.detail,
+                            )
+                        )
+                    }
                 }
                 .onFailure { err ->
                     statusMessage = err.message ?: "Command not allowed."
@@ -186,9 +204,9 @@ private fun PhoneOperatorSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("Phone Operator", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Phone Control", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "Official Android Intents · Confirm before every action",
+                        "Instant app launch (no permission nag) · Calls & SMS always ask first",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

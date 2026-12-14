@@ -37,8 +37,11 @@ class CharacterManifestTest {
         assertEquals("stride", parsed[0].clips.walk)
 
         val fallback = CharacterManifestLoader.parse("{bad json")
-        assertEquals(5, fallback.size)
-        assertEquals("mochi_jelly", fallback[0].id)
+        assertEquals(7, fallback.size)
+        assertEquals("kai_boy", fallback[0].id)
+        assertEquals("hana_girl", fallback[1].id)
+        assertEquals(CreatureArchetype.BOY, CreatureArchetype.fromKey(fallback[0].archetype))
+        assertEquals(CreatureArchetype.GIRL, CreatureArchetype.fromKey(fallback[1].archetype))
     }
 
     @Test

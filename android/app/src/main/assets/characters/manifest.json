@@ -1,21 +1,31 @@
 {
   "characters": [
     {
+      "id": "kai_boy",
+      "name": "Kai (Boy)",
+      "description": "Playful companion boy who sits, runs across the screen, waves, and talks with lip-sync.",
+      "archetype": "boy",
+      "file": "whisper_orb.glb",
+      "skinIndex": 0,
+      "jawNodeName": "Jaw"
+    },
+    {
+      "id": "hana_girl",
+      "name": "Hana (Girl)",
+      "description": "Energetic companion girl with twin ribbons who sits, jogs, waves, and chats.",
+      "archetype": "girl",
+      "file": "whisper_orb.glb",
+      "skinIndex": 4,
+      "jawNodeName": "Jaw"
+    },
+    {
       "id": "mochi_jelly",
       "name": "Mochi Jelly",
       "description": "Squishy translucent jelly blob that bounces and roams smoothly.",
       "archetype": "jelly",
       "file": "whisper_orb.glb",
       "skinIndex": 1,
-      "jawNodeName": "Jaw",
-      "clips": {
-        "idle": "idle",
-        "listen": "listen",
-        "think": "think",
-        "talk": "talk",
-        "sleep": "sleep",
-        "walk": "walk"
-      }
+      "jawNodeName": "Jaw"
     },
     {
       "id": "neko_cat",
@@ -51,15 +61,7 @@
       "archetype": "orb",
       "file": "whisper_orb.glb",
       "skinIndex": 0,
-      "jawNodeName": "Jaw",
-      "clips": {
-        "idle": "idle",
-        "listen": "listen",
-        "think": "think",
-        "talk": "talk",
-        "sleep": "sleep",
-        "walk": "walk"
-      }
+      "jawNodeName": "Jaw"
     }
   ]
 }

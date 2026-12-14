@@ -62,6 +62,7 @@ import com.whisperflow.ai.core.design.GlassCard
 import com.whisperflow.ai.core.design.Skins
 import com.whisperflow.ai.core.permissions.OemSetupHelper
 import com.whisperflow.ai.core.permissions.PermissionChecks
+import com.whisperflow.ai.feature.floating.CharacterActivity
 import com.whisperflow.ai.feature.floating.CharacterManifestLoader
 import com.whisperflow.ai.feature.floating.CharacterView
 import com.whisperflow.ai.feature.operator.PhoneOperatorActivity
@@ -150,13 +151,18 @@ fun DashboardScreen(
     }
 
     val previewCharState = when {
-        !running && previewMode == 0 -> CharacterState.Idle
-        previewMode == 1 -> CharacterState.Listening
-        previewMode == 2 -> CharacterState.Speaking
+        previewMode == 4 -> CharacterState.Listening
+        previewMode == 5 -> CharacterState.Speaking
         else -> CharacterState.Idle
     }
-    val previewWalking = previewMode == 3
-    val previewLevel = if (previewMode == 1 || previewMode == 2) 0.72f else 0f
+    val previewActivity = when (previewMode) {
+        1 -> CharacterActivity.SIT
+        2 -> CharacterActivity.RUN
+        3 -> CharacterActivity.WAVE
+        else -> CharacterActivity.STAND
+    }
+    val previewWalking = previewMode == 2
+    val previewLevel = if (previewMode == 4 || previewMode == 5) 0.72f else 0f
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -172,6 +178,7 @@ fun DashboardScreen(
                         skin = Skins.get(settings.skin),
                         use3d = settings.renderer3dEnabled,
                         characterEntry = selectedEntry,
+                        activity = previewActivity,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -188,7 +195,7 @@ fun DashboardScreen(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        listOf("Idle", "Listen", "Speak", "Roam").forEachIndexed { idx, label ->
+                        listOf("Idle", "Sit", "Run", "Wave", "Listen", "Speak").forEachIndexed { idx, label ->
                             val selected = previewMode == idx
                             Box(
                                 modifier = Modifier
@@ -315,8 +322,8 @@ fun DashboardScreen(
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GuideTile(
-                    title = "Tap Creature",
-                    detail = "Opens Circular Tool Ring",
+                    title = "Tap Character",
+                    detail = "Opens half-circle spin wheel",
                     modifier = Modifier.weight(1f),
                 )
                 GuideTile(

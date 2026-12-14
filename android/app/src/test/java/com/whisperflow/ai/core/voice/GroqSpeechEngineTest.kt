@@ -163,4 +163,44 @@ class GroqSpeechEngineTest {
         assertEquals(SpeechError.RateLimited, seenError)
         assertTrue(tmp.delete() || !tmp.exists())
     }
+
+    @Test
+    fun fallsBackToDeviceEngineAfterCloudServerErrorCooldown() {
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val tmp = File.createTempFile("groq_cooldown_test", ".wav").apply { writeBytes(ByteArray(32)) }
+        val recorder = FakeRecorder(RecordingResult.Recorded(tmp, 1200))
+        val fallback = FakeFallbackEngine()
+        var seenError: SpeechError? = null
+
+        val engine = GroqSpeechEngine(
+            recorder = recorder,
+            speechToText = object : SpeechToText {
+                override suspend fun transcribe(file: File, language: String?): Result<String> =
+                    Result.failure(SttError.ServerError("missing key"))
+            },
+            fallbackEngine = fallback,
+            scope = scope,
+            shouldUseCloud = { true },
+            isOnline = { true },
+        )
+
+        engine.start("en-IN", object : SpeechEngine.Listener {
+            override fun onFinal(text: String) = Unit
+            override fun onError(error: SpeechError) {
+                seenError = error
+            }
+        })
+        engine.stopAndFinalize()
+        scope.advanceUntilIdle()
+
+        assertEquals(SpeechError.Other, seenError)
+        // Next turn automatically routes straight to device SpeechRecognizer during cooldown
+        engine.start("en-IN", object : SpeechEngine.Listener {
+            override fun onFinal(text: String) = Unit
+            override fun onError(error: SpeechError) = Unit
+        })
+        assertEquals(1, fallback.startCount)
+        assertTrue(tmp.delete() || !tmp.exists())
+    }
 }

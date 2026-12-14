@@ -70,6 +70,7 @@ fun CharacterView(
     use3d: Boolean = false,
     characterEntry: CharacterEntry? = null,
     screenOff: Boolean = false,
+    activity: CharacterActivity = CharacterActivity.AUTO,
     onFallbackTo2d: (String) -> Unit = {},
 ) {
     val resolvedEntry = remember(characterEntry) {
@@ -112,6 +113,7 @@ fun CharacterView(
         walking = walking,
         skin = skin,
         archetype = archetype,
+        activity = activity,
         modifier = modifier,
     )
 }
@@ -162,6 +164,7 @@ private fun Character2dCanvas(
     walking: Boolean,
     skin: Skin,
     archetype: CreatureArchetype,
+    activity: CharacterActivity = CharacterActivity.AUTO,
     modifier: Modifier = Modifier,
 ) {
     val transition = rememberInfiniteTransition(label = "creature")
@@ -177,6 +180,12 @@ private fun Character2dCanvas(
         animationSpec = infiniteRepeatable(tween(680, easing = LinearEasing)),
         label = "fast",
     )
+    val activityCycle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing)),
+        label = "activityCycle",
+    )
     val blinkCycle by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -185,6 +194,15 @@ private fun Character2dCanvas(
     )
     val smoothLevel by animateFloatAsState(level, tween(85), label = "level")
     val sleeping = state == CharacterState.Sleeping
+    val resolvedActivity = when {
+        walking -> CharacterActivity.RUN
+        activity != CharacterActivity.AUTO -> activity
+        state != CharacterState.Idle -> CharacterActivity.STAND
+        activityCycle < 0.34f -> CharacterActivity.STAND
+        activityCycle < 0.70f -> CharacterActivity.SIT
+        activityCycle < 0.86f -> CharacterActivity.WAVE
+        else -> CharacterActivity.HOP
+    }
     val scaleAnim by animateFloatAsState(if (sleeping) 0.78f else 1f, tween(380), label = "scale")
     val dim by animateFloatAsState(if (sleeping) 0.74f else 1f, tween(380), label = "dim")
 
@@ -198,17 +216,30 @@ private fun Character2dCanvas(
             val cx = size.width / 2f
             val cy = size.height / 2f
             val breathe = sin(slow * TAU)
-            val hop = if (walking) abs(sin(fast * PI.toFloat())) * s * 0.065f else 0f
-            val bob = breathe * s * (if (sleeping) 0.008f else 0.018f) - hop
+            val isRunning = resolvedActivity == CharacterActivity.RUN
+            val isSitting = resolvedActivity == CharacterActivity.SIT
+            val isHopping = resolvedActivity == CharacterActivity.HOP
+            val hop = when {
+                isRunning -> abs(sin(fast * PI.toFloat())) * s * 0.075f
+                isHopping -> abs(sin(fast * TAU)) * s * 0.09f
+                else -> 0f
+            }
+            val sitDrop = if (isSitting) s * 0.085f else 0f
+            val bob = breathe * s * (if (sleeping) 0.008f else 0.018f) - hop + sitDrop
 
             // Soft squish-and-stretch factor stronger for Jelly & while hopping/speaking
             val baseSquish = when {
-                walking -> sin(fast * TAU) * 0.07f
+                isRunning || isHopping -> sin(fast * TAU) * 0.07f
+                isSitting -> 0.06f + breathe * 0.015f
                 state == CharacterState.Listening -> smoothLevel * 0.08f
                 state == CharacterState.Speaking -> abs(sin(fast * TAU)) * 0.06f
                 else -> breathe * 0.032f
             }
-            val squishStrength = if (archetype == CreatureArchetype.JELLY) 1.35f else 0.75f
+            val squishStrength = when (archetype) {
+                CreatureArchetype.JELLY -> 1.35f
+                CreatureArchetype.BOY, CreatureArchetype.GIRL -> 0.42f
+                else -> 0.75f
+            }
             val sx = 1f + baseSquish * squishStrength
             val sy = 1f - baseSquish * squishStrength * 0.85f
 
@@ -252,6 +283,30 @@ private fun Character2dCanvas(
                     translate(left = 0f, top = bob)
                 }) {
                     when (archetype) {
+                        CreatureArchetype.BOY -> drawHumanCharacter(
+                            s = s,
+                            cx = cx,
+                            slow = slow,
+                            fast = fast,
+                            blinkCycle = blinkCycle,
+                            state = state,
+                            smoothLevel = smoothLevel,
+                            activity = resolvedActivity,
+                            skin = skin,
+                            isGirl = false,
+                        )
+                        CreatureArchetype.GIRL -> drawHumanCharacter(
+                            s = s,
+                            cx = cx,
+                            slow = slow,
+                            fast = fast,
+                            blinkCycle = blinkCycle,
+                            state = state,
+                            smoothLevel = smoothLevel,
+                            activity = resolvedActivity,
+                            skin = skin,
+                            isGirl = true,
+                        )
                         CreatureArchetype.JELLY -> drawJellyCreature(
                             s = s,
                             cx = cx,
@@ -660,6 +715,224 @@ private fun DrawScope.drawOwlCreature(
         topLeft = Offset(cx - s * 0.036f, s * 0.51f),
         size = Size(s * 0.072f, s * 0.045f + beakOpen),
     )
+}
+
+private fun DrawScope.drawHumanCharacter(
+    s: Float,
+    cx: Float,
+    slow: Float,
+    fast: Float,
+    blinkCycle: Float,
+    state: CharacterState,
+    smoothLevel: Float,
+    activity: CharacterActivity,
+    skin: Skin,
+    isGirl: Boolean,
+) {
+    val isSitting = activity == CharacterActivity.SIT
+    val isRunning = activity == CharacterActivity.RUN
+    val isWaving = activity == CharacterActivity.WAVE && state == CharacterState.Idle
+    val breathe = sin(slow * TAU)
+    val runWave = sin(fast * TAU)
+    val lean = if (isRunning) 8f else if (state == CharacterState.Thinking) -5f else 0f
+
+    val skinTone = if (isGirl) Color(0xFFFFDFC8) else Color(0xFFF9D3B8)
+    val hairColor = if (isGirl) Color(0xFF2D193C) else Color(0xFF1A162D)
+    val hairHighlight = if (isGirl) skin.accent else skin.eye
+    val shoeColor = Color(0xFFF1F5F9)
+    val pantsColor = if (isGirl) Color(0xFF2A1D47) else Color(0xFF1E293B)
+
+    withTransform({
+        rotate(lean, pivot = Offset(cx, s * 0.78f))
+    }) {
+        // Long back hair layer for Girl
+        if (isGirl) {
+            drawRoundRect(
+                color = hairColor,
+                topLeft = Offset(cx - s * 0.24f, s * 0.22f),
+                size = Size(s * 0.48f, s * 0.40f),
+                cornerRadius = CornerRadius(s * 0.20f),
+            )
+            // Twin side hair tails swinging gently
+            val swing = sin(fast * TAU) * s * (if (isRunning) 0.045f else 0.015f)
+            drawOval(
+                color = hairColor,
+                topLeft = Offset(cx - s * 0.30f + swing * 0.4f, s * 0.29f),
+                size = Size(s * 0.12f, s * 0.24f),
+            )
+            drawOval(
+                color = hairColor,
+                topLeft = Offset(cx + s * 0.18f + swing * 0.4f, s * 0.29f),
+                size = Size(s * 0.12f, s * 0.24f),
+            )
+        }
+
+        // Legs + sneakers (animated Sit bent knees vs Running stride vs Standing)
+        val hipY = s * 0.70f
+        if (isSitting) {
+            // Cozy seated legs sticking slightly forward with gentle foot tap
+            val footTap = sin(fast * TAU) * s * 0.012f
+            for (side in intArrayOf(-1, 1)) {
+                val lx = cx + side * s * 0.075f
+                drawLine(
+                    color = pantsColor,
+                    start = Offset(lx, hipY),
+                    end = Offset(lx + side * s * 0.03f, hipY + s * 0.07f),
+                    strokeWidth = s * 0.075f,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = pantsColor,
+                    start = Offset(lx + side * s * 0.03f, hipY + s * 0.07f),
+                    end = Offset(lx + side * s * 0.085f, hipY + s * 0.11f + footTap * side),
+                    strokeWidth = s * 0.068f,
+                    cap = StrokeCap.Round,
+                )
+                drawOval(
+                    color = shoeColor,
+                    topLeft = Offset(lx + side * s * 0.055f - s * 0.045f, hipY + s * 0.088f + footTap * side),
+                    size = Size(s * 0.10f, s * 0.055f),
+                )
+            }
+        } else {
+            val strideL = if (isRunning) runWave * s * 0.095f else 0f
+            val strideR = if (isRunning) -runWave * s * 0.095f else 0f
+            val liftL = if (isRunning) max(0f, -runWave) * s * 0.055f else 0f
+            val liftR = if (isRunning) max(0f, runWave) * s * 0.055f else 0f
+            drawLine(
+                color = pantsColor,
+                start = Offset(cx - s * 0.065f, hipY),
+                end = Offset(cx - s * 0.075f + strideL, s * 0.84f - liftL),
+                strokeWidth = s * 0.075f,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = pantsColor,
+                start = Offset(cx + s * 0.065f, hipY),
+                end = Offset(cx + s * 0.075f + strideR, s * 0.84f - liftR),
+                strokeWidth = s * 0.075f,
+                cap = StrokeCap.Round,
+            )
+            drawOval(
+                color = shoeColor,
+                topLeft = Offset(cx - s * 0.125f + strideL, s * 0.815f - liftL),
+                size = Size(s * 0.105f, s * 0.055f),
+            )
+            drawOval(
+                color = shoeColor,
+                topLeft = Offset(cx + s * 0.02f + strideR, s * 0.815f - liftR),
+                size = Size(s * 0.105f, s * 0.055f),
+            )
+            if (isRunning) {
+                // Playful sprint dust puffs
+                drawCircle(
+                    color = skin.eye.copy(alpha = 0.35f),
+                    radius = s * 0.028f,
+                    center = Offset(cx - s * 0.25f, s * 0.84f),
+                )
+                drawCircle(
+                    color = skin.glow.copy(alpha = 0.28f),
+                    radius = s * 0.018f,
+                    center = Offset(cx - s * 0.32f, s * 0.80f),
+                )
+            }
+        }
+
+        // Back arm + front arm
+        val armLTarget = when {
+            isRunning -> Offset(cx - s * 0.24f - runWave * s * 0.07f, s * 0.64f + runWave * s * 0.05f)
+            isSitting -> Offset(cx - s * 0.18f, s * 0.69f)
+            state == CharacterState.Speaking -> Offset(cx - s * 0.23f, s * 0.56f + breathe * s * 0.03f)
+            else -> Offset(cx - s * 0.21f, s * 0.67f + breathe * s * 0.015f)
+        }
+        val armRTarget = when {
+            isWaving -> Offset(cx + s * 0.27f + sin(fast * TAU) * s * 0.05f, s * 0.43f + cos(fast * TAU) * s * 0.03f)
+            isRunning -> Offset(cx + s * 0.24f + runWave * s * 0.07f, s * 0.64f - runWave * s * 0.05f)
+            isSitting -> Offset(cx + s * 0.18f, s * 0.69f)
+            state == CharacterState.Listening -> Offset(cx + s * 0.25f, s * 0.50f)
+            state == CharacterState.Speaking -> Offset(cx + s * 0.23f, s * 0.54f - breathe * s * 0.03f)
+            else -> Offset(cx + s * 0.21f, s * 0.67f + breathe * s * 0.015f)
+        }
+        drawLine(skin.secondary, Offset(cx - s * 0.13f, s * 0.54f), armLTarget, strokeWidth = s * 0.068f, cap = StrokeCap.Round)
+        drawCircle(skinTone, s * 0.032f, armLTarget)
+        drawLine(skin.primary, Offset(cx + s * 0.13f, s * 0.54f), armRTarget, strokeWidth = s * 0.068f, cap = StrokeCap.Round)
+        drawCircle(skinTone, s * 0.032f, armRTarget)
+
+        // Hoodie / tunic body
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(skin.primary, skin.secondary), startY = s * 0.50f, endY = s * 0.74f),
+            topLeft = Offset(cx - s * (if (isGirl) 0.165f else 0.155f), s * 0.50f),
+            size = Size(s * (if (isGirl) 0.33f else 0.31f), s * 0.23f),
+            cornerRadius = CornerRadius(s * 0.10f),
+        )
+        // Collar / hoodie detail
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.25f),
+            topLeft = Offset(cx - s * 0.08f, s * 0.515f),
+            size = Size(s * 0.16f, s * 0.04f),
+            cornerRadius = CornerRadius(s * 0.02f),
+        )
+        drawCircle(skin.eye.copy(alpha = 0.85f), s * 0.022f, Offset(cx, s * 0.615f))
+
+        // Stylized Head
+        val headC = Offset(cx, s * 0.345f)
+        val headR = s * 0.205f
+        drawCircle(color = skinTone, radius = headR, center = headC)
+        drawCircle(color = skinTone, radius = s * 0.042f, center = Offset(headC.x - headR * 0.96f, headC.y + s * 0.02f))
+        drawCircle(color = skinTone, radius = s * 0.042f, center = Offset(headC.x + headR * 0.96f, headC.y + s * 0.02f))
+
+        // Layered Hair Crown + Bangs
+        drawArc(
+            color = hairColor,
+            startAngle = 185f,
+            sweepAngle = 170f,
+            useCenter = true,
+            topLeft = Offset(headC.x - headR * 1.07f, headC.y - headR * 1.12f),
+            size = Size(headR * 2.14f, headR * 1.55f),
+        )
+        if (isGirl) {
+            // Girl bangs + glowing twin ribbons
+            drawOval(hairColor, Offset(headC.x - headR * 0.98f, headC.y - headR * 0.82f), Size(headR * 0.95f, headR * 0.58f))
+            drawOval(hairColor, Offset(headC.x - headR * 0.05f, headC.y - headR * 0.82f), Size(headR * 1.02f, headR * 0.58f))
+            drawCircle(hairHighlight, s * 0.042f, Offset(headC.x - headR * 0.92f, headC.y - headR * 0.45f))
+            drawCircle(hairHighlight, s * 0.042f, Offset(headC.x + headR * 0.92f, headC.y - headR * 0.45f))
+        } else {
+            // Boy playful tousled spikes + headband accent
+            val spikePath = Path().apply {
+                moveTo(headC.x - headR * 0.95f, headC.y - headR * 0.35f)
+                lineTo(headC.x - headR * 0.55f, headC.y - headR * 1.25f)
+                lineTo(headC.x - headR * 0.10f, headC.y - headR * 0.85f)
+                lineTo(headC.x + headR * 0.25f, headC.y - headR * 1.28f)
+                lineTo(headC.x + headR * 0.65f, headC.y - headR * 0.80f)
+                lineTo(headC.x + headR * 0.96f, headC.y - headR * 0.35f)
+                close()
+            }
+            drawPath(spikePath, color = hairColor)
+            drawArc(
+                color = hairHighlight.copy(alpha = 0.85f),
+                startAngle = 205f,
+                sweepAngle = 130f,
+                useCenter = false,
+                topLeft = Offset(headC.x - headR * 0.98f, headC.y - headR * 0.88f),
+                size = Size(headR * 1.96f, headR * 1.10f),
+                style = Stroke(width = s * 0.022f, cap = StrokeCap.Round),
+            )
+        }
+
+        // Expressive eyes + blush + talking mouth
+        drawKawaiiFace(
+            s = s * 0.92f,
+            cx = headC.x,
+            faceY = headC.y + s * 0.035f,
+            slow = slow,
+            fast = fast,
+            blinkCycle = blinkCycle,
+            state = state,
+            smoothLevel = smoothLevel,
+            skin = skin,
+            catMouth = false,
+        )
+    }
 }
 
 private fun DrawScope.drawOrbCreature(

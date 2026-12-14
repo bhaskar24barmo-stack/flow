@@ -9,6 +9,8 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 enum class CreatureArchetype(val key: String) {
+    BOY("boy"),
+    GIRL("girl"),
     JELLY("jelly"),
     CAT("cat"),
     FOX("fox"),
@@ -17,8 +19,17 @@ enum class CreatureArchetype(val key: String) {
 
     companion object {
         fun fromKey(key: String?): CreatureArchetype =
-            entries.firstOrNull { it.key.equals(key?.trim(), ignoreCase = true) } ?: JELLY
+            entries.firstOrNull { it.key.equals(key?.trim(), ignoreCase = true) } ?: BOY
     }
+}
+
+enum class CharacterActivity {
+    AUTO,
+    STAND,
+    SIT,
+    RUN,
+    WAVE,
+    HOP,
 }
 
 @Serializable
@@ -54,17 +65,33 @@ object CharacterManifestLoader {
     private val json = Json { ignoreUnknownKeys = true }
 
     val defaultEntry = CharacterEntry(
-        id = "mochi_jelly",
-        name = "Mochi Jelly",
-        description = "Squishy translucent jelly blob that bounces and roams smoothly.",
-        archetype = CreatureArchetype.JELLY.key,
+        id = "kai_boy",
+        name = "Kai (Boy)",
+        description = "Playful companion boy who sits, runs across the screen, waves, and talks with lip-sync.",
+        archetype = CreatureArchetype.BOY.key,
         file = "whisper_orb.glb",
-        skinIndex = 1,
+        skinIndex = 0,
         jawNodeName = "Jaw",
     )
 
     val builtInFallbacks: List<CharacterEntry> = listOf(
         defaultEntry,
+        CharacterEntry(
+            id = "hana_girl",
+            name = "Hana (Girl)",
+            description = "Energetic companion girl with twin ribbons who sits, jogs, waves, and chats.",
+            archetype = CreatureArchetype.GIRL.key,
+            file = "whisper_orb.glb",
+            skinIndex = 4,
+        ),
+        CharacterEntry(
+            id = "mochi_jelly",
+            name = "Mochi Jelly",
+            description = "Squishy translucent jelly blob that bounces and roams smoothly.",
+            archetype = CreatureArchetype.JELLY.key,
+            file = "whisper_orb.glb",
+            skinIndex = 1,
+        ),
         CharacterEntry(
             id = "neko_cat",
             name = "Neko Cat",

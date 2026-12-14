@@ -1,49 +1,38 @@
 package com.whisperflow.ai.feature.floating
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,10 +42,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,23 +63,33 @@ import com.whisperflow.ai.core.design.WfViolet
 import com.whisperflow.ai.core.design.WhisperFlowTheme
 import com.whisperflow.ai.model.CharacterState
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private data class RadialToolNode(
+private data class HalfWheelTool(
     val id: String,
     val label: String,
     val icon: ImageVector,
-    val accent: Color,
-    val active: Boolean? = null,
+    val tint: Color,
     val highlight: Boolean = false,
+    val active: Boolean = false,
     val onClick: () -> Unit,
 )
 
+private fun normalizeSignedDeg(angle: Float): Float {
+    var a = angle % 360f
+    if (a > 180f) a -= 360f
+    if (a < -180f) a += 360f
+    return a
+}
+
 /**
- * Circular radial tool wheel centered around the floating creature avatar.
- * Replaces rectangular stacked overlays with a single ergonomic round ring menu.
+ * Rotatable half-circle floating control dock hugging the active character edge.
+ * Dragging along the semi-circle spins additional tools smoothly into view without
+ * covering the whole screen.
  */
 @Composable
 fun RadialControlRing(
@@ -95,13 +98,14 @@ fun RadialControlRing(
     voiceRepliesEnabled: Boolean = true,
     roamingEnabled: Boolean = true,
     useGroqWhisper: Boolean = true,
+    anchoredRightEdge: Boolean = true,
     characterEntry: CharacterEntry = CharacterManifestLoader.defaultEntry,
     skin: Skin = Skins.get(1),
     onTalk: () -> Unit = {},
     onDictate: () -> Unit,
     onBullets: () -> Unit = {},
     onRewrite: () -> Unit,
-    onTranslate: () -> Unit,
+    onTranslate: () -> Unit = {},
     onSummarize: () -> Unit = {},
     onScreenAi: () -> Unit = {},
     onCommand: () -> Unit,
@@ -113,47 +117,48 @@ fun RadialControlRing(
     onDismiss: () -> Unit,
 ) {
     WhisperFlowTheme {
-        var showingMore by remember { mutableStateOf(false) }
         var appeared by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { appeared = true }
 
         val popScale by animateFloatAsState(
-            targetValue = if (appeared) 1f else 0.72f,
-            animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow),
-            label = "wheelPop",
+            targetValue = if (appeared) 1f else 0.78f,
+            animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+            label = "halfWheelPop",
         )
         val popAlpha by animateFloatAsState(
             targetValue = if (appeared) 1f else 0f,
-            animationSpec = tween(180, easing = FastOutSlowInEasing),
-            label = "wheelAlpha",
+            animationSpec = tween(170, easing = FastOutSlowInEasing),
+            label = "halfWheelAlpha",
         )
 
-        val primaryNodes = listOf(
-            RadialToolNode("talk", "Talk", Icons.Filled.Call, WfViolet, highlight = true, onClick = onTalk),
-            RadialToolNode("dictate", "Dictate", Icons.Filled.Edit, WfBlue, highlight = true, onClick = onDictate),
-            RadialToolNode("bullets", "Bullets", Icons.AutoMirrored.Filled.List, skin.primary, onClick = onBullets),
-            RadialToolNode("control", "Control", Icons.Filled.Build, Color(0xFFF472B6), onClick = onCommand),
-            RadialToolNode("translate", "Translate", Icons.Filled.Share, Color(0xFF22D3EE), onClick = onTranslate),
-            RadialToolNode("voice", if (voiceRepliesEnabled) "TTS On" else "TTS Off", Icons.Filled.PlayArrow, Color(0xFF34D399), active = voiceRepliesEnabled, onClick = onToggleVoiceReplies),
-            RadialToolNode("tuck", "Tuck", Icons.Filled.KeyboardArrowDown, Color(0xFFCBD5E1), onClick = onMinimize),
-            RadialToolNode("more", "Tools", Icons.Filled.MoreVert, skin.glow, onClick = { showingMore = true }),
+        var spinOffsetDeg by remember { mutableFloatStateOf(0f) }
+
+        val tools = listOf(
+            HalfWheelTool("talk", "Talk", Icons.Filled.Call, WfViolet, highlight = true, onClick = onTalk),
+            HalfWheelTool("dictate", "Dictate", Icons.Filled.Edit, WfBlue, highlight = true, onClick = onDictate),
+            HalfWheelTool("control", "Control", Icons.Filled.Build, Color(0xFFF472B6), onClick = onCommand),
+            HalfWheelTool("polish", "Polish", Icons.Filled.Refresh, skin.primary, onClick = onRewrite),
+            HalfWheelTool("voice", if (voiceRepliesEnabled) "Voice" else "Muted", Icons.Filled.PlayArrow, Color(0xFF34D399), active = voiceRepliesEnabled, onClick = onToggleVoiceReplies),
+            HalfWheelTool("engine", if (useGroqWhisper) "Groq" else "Device", Icons.Filled.Refresh, Color(0xFF38BDF8), active = useGroqWhisper, onClick = onToggleSpeechEngine),
+            HalfWheelTool("studio", "App", Icons.Filled.Settings, skin.glow, onClick = onOpenApp),
+            HalfWheelTool("tuck", "Hide", Icons.Filled.KeyboardArrowDown, Color(0xFFCBD5E1), onClick = onMinimize),
         )
 
-        val secondaryNodes = listOf(
-            RadialToolNode("rewrite", "Rewrite", Icons.Filled.Refresh, skin.primary, onClick = onRewrite),
-            RadialToolNode("summarize", "Summary", Icons.AutoMirrored.Filled.List, WfBlue, onClick = onSummarize),
-            RadialToolNode("roam", if (roamingEnabled) "Roam On" else "Roam Off", Icons.Filled.Star, Color(0xFFFBBF24), active = roamingEnabled, onClick = onToggleRoam),
-            RadialToolNode(
-                "engine",
-                if (useGroqWhisper) "Groq" else "Device",
-                Icons.Filled.Refresh,
-                Color(0xFF38BDF8),
-                active = useGroqWhisper,
-                onClick = onToggleSpeechEngine,
-            ),
-            RadialToolNode("studio", "Studio", Icons.Filled.Settings, skin.primary, onClick = onOpenApp),
-            RadialToolNode("back", "Back", Icons.Filled.Close, Color(0xFFC4B5FD), onClick = { showingMore = false }),
-        )
+        val density = LocalDensity.current
+        val boxW = 224.dp
+        val boxH = 292.dp
+        val arcRadiusPx = with(density) { 108.dp.toPx() }
+        val backdropRadiusPx = with(density) { 148.dp.toPx() }
+        val nodeSizeDp = 50.dp
+        val nodeSizePx = with(density) { nodeSizeDp.toPx() }
+        val hubSizeDp = 74.dp
+        val hubSizePx = with(density) { hubSizeDp.toPx() }
+
+        // If docked on the right screen edge, open half-circle toward the left (centerDeg = 180).
+        // If docked on the left screen edge, open half-circle toward the right (centerDeg = 0).
+        val midArcDeg = if (anchoredRightEdge) 180f else 0f
+        val startSweepDeg = if (anchoredRightEdge) 90f else -90f
+        val stepDeg = 38f
 
         Box(
             modifier = Modifier
@@ -169,83 +174,129 @@ fun RadialControlRing(
         ) {
             Box(
                 modifier = Modifier
-                    .size(282.dp)
-                    .clip(CircleShape),
-                contentAlignment = Alignment.Center,
+                    .size(width = boxW, height = boxH)
+                    .pointerInput(anchoredRightEdge) {
+                        val hubCenter = Offset(
+                            x = if (anchoredRightEdge) size.width - hubSizePx / 2f - 6f else hubSizePx / 2f + 6f,
+                            y = size.height / 2f,
+                        )
+                        detectDragGestures { change, _ ->
+                            val prev = change.previousPosition - hubCenter
+                            val curr = change.position - hubCenter
+                            if (prev.getDistance() > 20f && curr.getDistance() > 20f) {
+                                val aPrev = (atan2(prev.y, prev.x) * 180f / PI.toFloat())
+                                val aCurr = (atan2(curr.y, curr.x) * 180f / PI.toFloat())
+                                val delta = normalizeSignedDeg(aCurr - aPrev)
+                                spinOffsetDeg = (spinOffsetDeg + delta) % (tools.size * stepDeg)
+                                change.consume()
+                            }
+                        }
+                    },
             ) {
-                val density = LocalDensity.current
-                val ringRadiusPx = with(density) { 98.dp.toPx() }
+                val widthPx = with(density) { boxW.toPx() }
+                val heightPx = with(density) { boxH.toPx() }
+                val hubCenterX = if (anchoredRightEdge) widthPx - hubSizePx / 2f - 6f else hubSizePx / 2f + 6f
+                val hubCenterY = heightPx / 2f
+                val hubCenter = Offset(hubCenterX, hubCenterY)
 
-                // Holographic circular glass ring backdrop
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    drawCircle(
+                    val sectorRectTopLeft = Offset(hubCenter.x - backdropRadiusPx, hubCenter.y - backdropRadiusPx)
+                    val sectorRectSize = Size(backdropRadiusPx * 2f, backdropRadiusPx * 2f)
+
+                    // Semi-circle translucent glass backdrop curving only to one side
+                    val arcPath = Path().apply {
+                        moveTo(hubCenter.x, hubCenter.y)
+                        arcTo(
+                            rect = androidx.compose.ui.geometry.Rect(sectorRectTopLeft, sectorRectSize),
+                            startAngleDegrees = startSweepDeg,
+                            sweepAngleDegrees = 180f,
+                            forceMoveTo = false,
+                        )
+                        close()
+                    }
+                    drawPath(
+                        path = arcPath,
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color(0xEE120A24),
-                                Color(0xE81A1034),
-                                Color(0xB8090514),
+                                Color(0xF218102C),
+                                Color(0xE8130B24),
+                                Color(0xBD090514),
                             ),
-                            center = center,
-                            radius = size.minDimension / 2f,
+                            center = hubCenter,
+                            radius = backdropRadiusPx,
                         ),
-                        radius = size.minDimension / 2f - 4f,
-                        center = center,
                     )
-                    drawCircle(
-                        brush = Brush.linearGradient(
-                            listOf(skin.glow.copy(alpha = 0.72f), WfBlue.copy(alpha = 0.6f))
-                        ),
-                        radius = size.minDimension / 2f - 5f,
-                        center = center,
-                        style = Stroke(width = 2.5f),
+
+                    // Glowing semi-circle outer rim + subtle rotary tick track
+                    drawArc(
+                        brush = Brush.linearGradient(listOf(skin.primary.copy(alpha = 0.85f), WfBlue.copy(alpha = 0.8f))),
+                        startAngle = startSweepDeg,
+                        sweepAngle = 180f,
+                        useCenter = false,
+                        topLeft = sectorRectTopLeft,
+                        size = sectorRectSize,
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
                     )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.10f),
-                        radius = ringRadiusPx,
-                        center = center,
-                        style = Stroke(width = 2f),
+                    drawArc(
+                        color = Color(0x36FFFFFF),
+                        startAngle = startSweepDeg + 10f,
+                        sweepAngle = 160f,
+                        useCenter = false,
+                        topLeft = Offset(hubCenter.x - arcRadiusPx, hubCenter.y - arcRadiusPx),
+                        size = Size(arcRadiusPx * 2f, arcRadiusPx * 2f),
+                        style = Stroke(width = 1.dp.toPx()),
                     )
                 }
 
-                // Active ring page (Main or Tools)
-                AnimatedContent(
-                    targetState = showingMore,
-                    transitionSpec = {
-                        fadeIn(tween(150)) togetherWith fadeOut(tween(120))
-                    },
-                    label = "radialPage",
-                ) { isMorePage ->
-                    val items = if (isMorePage) secondaryNodes else primaryNodes
-                    val startAngleDeg = -90.0
-                    val stepDeg = 360.0 / items.size
+                // Distribute tools along a 304-deg virtual ring; show those passing through the ~176-deg half-circle
+                val totalSpan = tools.size * stepDeg
+                tools.forEachIndexed { index, tool ->
+                    // Position centered around 0 offset relative to midArcDeg (-2..+2 for first 5 tools)
+                    val centeredIdx = index - 2
+                    val rawOffset = centeredIdx * stepDeg + spinOffsetDeg
+                    var relAngle = rawOffset % totalSpan
+                    if (relAngle > totalSpan / 2f) relAngle -= totalSpan
+                    if (relAngle < -totalSpan / 2f) relAngle += totalSpan
 
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        items.forEachIndexed { idx, node ->
-                            val rad = (startAngleDeg + idx * stepDeg) * PI / 180.0
-                            val dx = (cos(rad) * ringRadiusPx).roundToInt()
-                            val dy = (sin(rad) * ringRadiusPx).roundToInt()
-                            RadialNodeButton(
-                                node = node,
-                                modifier = Modifier.offset { IntOffset(dx, dy) },
-                            )
-                        }
+                    val absRel = abs(relAngle)
+                    if (absRel <= 86f) {
+                        val visibility = (1f - ((absRel - 68f).coerceAtLeast(0f) / 18f)).coerceIn(0f, 1f)
+                        val worldDeg = midArcDeg + relAngle
+                        val rad = (worldDeg * PI / 180.0).toFloat()
+                        val nx = hubCenterX + arcRadiusPx * cos(rad) - nodeSizePx / 2f
+                        val ny = hubCenterY + arcRadiusPx * sin(rad) - nodeSizePx / 2f
+                        val nodeScale = (0.86f + 0.14f * (1f - (absRel / 90f))).coerceIn(0.84f, 1f)
+
+                        HalfCircleToolButton(
+                            tool = tool,
+                            modifier = Modifier
+                                .offset { IntOffset(nx.roundToInt(), ny.roundToInt()) }
+                                .size(nodeSizeDp)
+                                .scale(nodeScale)
+                                .alpha(visibility),
+                        )
                     }
                 }
 
-                // Center creature hub (taps close the ring cleanly)
+                // Anchored Character Hub on the outer edge of the half-circle (tap = close)
                 Column(
                     modifier = Modifier
-                        .size(84.dp)
+                        .offset {
+                            IntOffset(
+                                (hubCenterX - hubSizePx / 2f).roundToInt(),
+                                (hubCenterY - hubSizePx / 2f).roundToInt(),
+                            )
+                        }
+                        .size(hubSizeDp)
                         .clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(Color(0xF51A1033), Color(0xF50B0614))))
-                        .border(1.5.dp, skin.primary.copy(alpha = 0.78f), CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0xF51D1238), Color(0xF50B0614))))
+                        .border(1.5.dp, skin.primary.copy(alpha = 0.85f), CircleShape)
                         .clickable { onDismiss() }
-                        .padding(4.dp),
+                        .padding(3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(Modifier.size(46.dp)) {
+                    Box(Modifier.size(44.dp)) {
                         CharacterView(
                             state = CharacterState.Idle,
                             level = 0f,
@@ -253,12 +304,13 @@ fun RadialControlRing(
                             skin = skin,
                             use3d = false,
                             characterEntry = characterEntry,
+                            activity = CharacterActivity.WAVE,
                         )
                     }
                     Text(
-                        text = "Close",
+                        text = "Spin ↻",
                         color = Color(0xFFD8D0F0),
-                        fontSize = 9.sp,
+                        fontSize = 8.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
@@ -269,53 +321,42 @@ fun RadialControlRing(
 }
 
 @Composable
-private fun RadialNodeButton(
-    node: RadialToolNode,
+private fun HalfCircleToolButton(
+    tool: HalfWheelTool,
     modifier: Modifier = Modifier,
 ) {
     val bgBrush = when {
-        node.highlight -> Brush.linearGradient(
-            listOf(node.accent.copy(alpha = 0.92f), node.accent.copy(alpha = 0.64f))
-        )
-        node.active == true -> Brush.linearGradient(
-            listOf(Color(0x5522D3EE), Color(0x4434D399))
-        )
-        else -> Brush.linearGradient(
-            listOf(Color(0xE01A1132), Color(0xE0110B20))
-        )
+        tool.highlight -> Brush.linearGradient(listOf(tool.tint, tool.tint.copy(alpha = 0.72f)))
+        tool.active -> Brush.linearGradient(listOf(Color(0xD9271A4B), Color(0xD91A1134)))
+        else -> Brush.linearGradient(listOf(Color(0xD9160E2B), Color(0xD90E081D)))
     }
-
     val borderColor = when {
-        node.highlight -> Color.White.copy(alpha = 0.55f)
-        node.active == true -> Color(0xFF34D399)
-        node.active == false -> Color(0x44FFFFFF)
-        else -> node.accent.copy(alpha = 0.65f)
+        tool.highlight -> Color.White.copy(alpha = 0.55f)
+        tool.active -> tool.tint
+        else -> tool.tint.copy(alpha = 0.55f)
     }
 
     Column(
         modifier = modifier
-            .size(58.dp)
             .clip(CircleShape)
             .background(bgBrush)
             .border(1.2.dp, borderColor, CircleShape)
-            .clickable(onClick = node.onClick)
-            .padding(horizontal = 3.dp, vertical = 5.dp),
+            .clickable { tool.onClick() }
+            .padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            imageVector = node.icon,
-            contentDescription = node.label,
-            tint = if (node.highlight && node.accent == WfBlue) Color(0xFF071124) else Color.White,
-            modifier = Modifier.size(18.dp),
+            imageVector = tool.icon,
+            contentDescription = tool.label,
+            tint = if (tool.highlight) Color.White else tool.tint,
+            modifier = Modifier.size(16.dp),
         )
-        Spacer(Modifier.height(2.dp))
         Text(
-            text = node.label,
-            fontSize = 9.sp,
-            lineHeight = 10.sp,
+            text = tool.label,
+            color = Color.White,
+            fontSize = 8.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (node.highlight && node.accent == WfBlue) Color(0xFF071124) else Color.White,
             maxLines = 1,
             overflow = TextOverflow.Clip,
         )

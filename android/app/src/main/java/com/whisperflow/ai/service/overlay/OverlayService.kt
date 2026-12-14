@@ -79,6 +79,7 @@ import com.whisperflow.ai.data.db.OperatorLogDao
 import com.whisperflow.ai.data.db.OperatorLogEntity
 import com.whisperflow.ai.feature.floating.BubbleEditActivity
 import com.whisperflow.ai.feature.floating.BubbleView
+import com.whisperflow.ai.feature.floating.CharacterActivity
 import com.whisperflow.ai.feature.floating.CharacterEntry
 import com.whisperflow.ai.feature.floating.CharacterManifestLoader
 import com.whisperflow.ai.feature.floating.FlowFloatingPill
@@ -487,7 +488,6 @@ class OverlayService : Service() {
                 val lvl by audioLevel.collectAsState()
                 val walk by walking.collectAsState()
                 val cfg by settingsState.collectAsState()
-                val session by authRepository.session.collectAsState()
                 val isScreenOff by screenOffState.collectAsState()
                 val isMinimized by minimizedState.collectAsState()
                 val entry = CharacterManifestLoader.findById(characterEntries, cfg.selectedCharacterId)
@@ -500,7 +500,7 @@ class OverlayService : Service() {
                     use3d = cfg.renderer3dEnabled,
                     characterEntry = entry,
                     screenOff = isScreenOff,
-                    aiReady = cfg.aiPolishEnabled && session != null && aiRepository.unavailableReason() == null,
+                    aiReady = cfg.aiPolishEnabled && aiRepository.unavailableReason() == null,
                     opacity = cfg.avatarOpacity,
                     minimized = isMinimized,
                     onFallbackTo2d = { reason ->
@@ -696,12 +696,13 @@ class OverlayService : Service() {
         applyAvatarVisibility()
         val m = resources.displayMetrics
         val margin = dp(8)
-        val wheelSizePx = dp(294).coerceAtMost(m.widthPixels - margin * 2)
+        val wheelW = dp(224).coerceAtMost(m.widthPixels - margin * 2)
+        val wheelH = dp(292).coerceAtMost(m.heightPixels - dp(48))
 
         if (quickMenuView == null) {
             val lp = WindowManager.LayoutParams(
-                wheelSizePx,
-                wheelSizePx,
+                wheelW,
+                wheelH,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -720,6 +721,8 @@ class OverlayService : Service() {
                     val visible by quickMenuVisible.collectAsState()
                     val cfg by settingsState.collectAsState()
                     val entry = CharacterManifestLoader.findById(characterEntries, cfg.selectedCharacterId)
+                    val charCenterX = (params?.x ?: 0) + (params?.width ?: 0) / 2
+                    val anchoredRight = charCenterX >= resources.displayMetrics.widthPixels / 2
                     if (visible) {
                         QuickActionMenu(
                             isSignedIn = aiRepository.unavailableReason() == null,
@@ -727,6 +730,7 @@ class OverlayService : Service() {
                             voiceRepliesEnabled = cfg.voiceRepliesEnabled,
                             roamingEnabled = cfg.roamingEnabled,
                             useGroqWhisper = cfg.useGroqWhisper,
+                            anchoredRightEdge = anchoredRight,
                             characterEntry = entry,
                             skin = Skins.get(cfg.skin),
                             onTalk = {
@@ -789,7 +793,7 @@ class OverlayService : Service() {
                 }
             }
             quickMenuView = compose
-            computeCenteredRadialCoords(lp, charLp, wheelSizePx)
+            computeHalfCircleCoords(lp, charLp, wheelW, wheelH)
             runCatching {
                 windowManager.addView(compose, lp)
             }.onFailure {
@@ -810,26 +814,34 @@ class OverlayService : Service() {
         val charLp = params ?: return
         val m = resources.displayMetrics
         val margin = dp(8)
-        val wheelSizePx = dp(294).coerceAtMost(m.widthPixels - margin * 2)
-        lp.width = wheelSizePx
-        lp.height = wheelSizePx
-        computeCenteredRadialCoords(lp, charLp, wheelSizePx)
+        val wheelW = dp(224).coerceAtMost(m.widthPixels - margin * 2)
+        val wheelH = dp(292).coerceAtMost(m.heightPixels - dp(48))
+        lp.width = wheelW
+        lp.height = wheelH
+        computeHalfCircleCoords(lp, charLp, wheelW, wheelH)
         runCatching { windowManager.updateViewLayout(v, lp) }
     }
 
-    private fun computeCenteredRadialCoords(
+    private fun computeHalfCircleCoords(
         wheelLp: WindowManager.LayoutParams,
         charLp: WindowManager.LayoutParams,
-        wheelSizePx: Int,
+        wheelW: Int,
+        wheelH: Int,
     ) {
         val m = resources.displayMetrics
-        val margin = dp(8)
+        val margin = dp(6)
         val charCenterX = charLp.x + charLp.width / 2
         val charCenterY = charLp.y + charLp.height / 2
-        val maxX = (m.widthPixels - wheelSizePx - margin).coerceAtLeast(margin)
-        val maxY = (m.heightPixels - wheelSizePx - dp(24)).coerceAtLeast(dp(28))
-        wheelLp.x = (charCenterX - wheelSizePx / 2).coerceIn(margin, maxX)
-        wheelLp.y = (charCenterY - wheelSizePx / 2).coerceIn(dp(28), maxY)
+        val onRightEdge = charCenterX >= m.widthPixels / 2
+        val maxX = (m.widthPixels - wheelW - margin).coerceAtLeast(margin)
+        val maxY = (m.heightPixels - wheelH - dp(24)).coerceAtLeast(dp(28))
+        val targetX = if (onRightEdge) {
+            (charCenterX + dp(40) - wheelW)
+        } else {
+            (charCenterX - dp(40))
+        }
+        wheelLp.x = targetX.coerceIn(margin, maxX)
+        wheelLp.y = (charCenterY - wheelH / 2).coerceIn(dp(28), maxY)
     }
 
     private fun dismissQuickMenu() {
@@ -1228,7 +1240,7 @@ class OverlayService : Service() {
         engine.start(s.speechLanguage, object : SpeechEngine.Listener {
             override fun onLevel(level: Float) {
                 audioLevel.value = level
-                if (level > 0.14f) {
+                if (level > 0.055f) {
                     speechHeardInTurn = true
                     lastVoiceActivityMs = SystemClock.elapsedRealtime()
                 }

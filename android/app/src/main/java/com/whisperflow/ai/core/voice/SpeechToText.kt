@@ -13,7 +13,7 @@ interface SpeechToText {
 
 sealed class SttError(val userMessage: String) : Exception(userMessage) {
     data object NoInternet : SttError("No internet connection. Switched or check network.")
-    data object Unauthorized : SttError("Sign in (401) to use Groq STT, or switch to Device STT.")
+    data object Unauthorized : SttError("Cloud speech unauthorized (401). Try Device STT.")
     data object InvalidKey : SttError("Server Groq API key rejected (401/502).")
     data object RateLimited : SttError("Daily or per-minute limit reached (429). Try Device STT or retry later.")
     data object EmptyResult : SttError("Didn't catch any speech.")
