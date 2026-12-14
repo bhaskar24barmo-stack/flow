@@ -17,12 +17,12 @@ data class ProcessedDictation(
 )
 
 /**
- * Shared speech-to-text post-processing pipeline used by both [com.whisperflow.ai.service.overlay.OverlayService]
+ * Shared speech-to-text post-processing pipeline used by [com.whisperflow.ai.service.overlay.OverlayService]
  * and [com.whisperflow.ai.service.ime.WhisperInputMethodService].
  *
- * Runs local deterministic cleanup first, optionally refines the dictation through OpenRouter
- * (`mode = polish`) via the authenticated backend, and applies on-device ML Kit translation
- * with an OpenRouter cloud translation fallback when signed in.
+ * Runs on-device WhisperFlow cleanup (bullet points, fillers, punctuation, self-corrections)
+ * immediately, then refines via Cloud OpenRouter (`mode = polish`) without dropping content,
+ * followed by optional ML Kit / Cloud translation.
  */
 @Singleton
 class DictationPostProcessor @Inject constructor(
@@ -34,7 +34,7 @@ class DictationPostProcessor @Inject constructor(
         settings: AppSettings,
         onStageChanged: (String) -> Unit = {},
     ): ProcessedDictation {
-        var text = TextCleaner.clean(raw)
+        var text = TextCleaner.whisperFlowFormat(raw)
         if (text.isBlank()) {
             return ProcessedDictation(finalText = "")
         }
@@ -45,7 +45,7 @@ class DictationPostProcessor @Inject constructor(
         if (settings.aiPolishEnabled) {
             if (aiRepository.isCloudReady()) {
                 if (text.length >= MIN_AI_POLISH_CHARS) {
-                    onStageChanged("Polishing with Flow AI…")
+                    onStageChanged("Polishing with Flowba AI…")
                     aiRepository.rewrite(text, RewriteMode.POLISH)
                         .onSuccess { polished ->
                             val trimmed = polished.trim()
@@ -55,12 +55,12 @@ class DictationPostProcessor @Inject constructor(
                             }
                         }
                         .onFailure { err ->
-                            AppLogger.w(TAG, "AI polish failed; keeping locally cleaned speech", err)
-                            aiStatusNote = err.message ?: "AI polish unavailable; kept local text"
+                            AppLogger.w(TAG, "Cloud polish failed; keeping on-device WhisperFlow formatting", err)
+                            aiStatusNote = err.message ?: "Used on-device WhisperFlow formatter"
                         }
                 }
             } else {
-                aiStatusNote = "Sign in in Flow Settings to enable OpenRouter AI polish"
+                aiStatusNote = "On-device formatter active (cloud endpoint not configured)"
             }
         }
 

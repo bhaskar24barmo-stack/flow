@@ -36,6 +36,19 @@ class CommandParserAndWhitelistTest {
         val app = CommandParser.parseLocal("Open WhatsApp")
         assertEquals(OperatorActionType.OPEN_APP, app?.action)
         assertEquals("WhatsApp", app?.target)
+
+        val politeApp = CommandParser.parseLocal("Hey Flowba please open the YouTube app.")
+        assertEquals(OperatorActionType.OPEN_APP, politeApp?.action)
+        assertEquals("YouTube", politeApp?.target)
+
+        val wakeAlarm = CommandParser.parseLocal("Could you wake me up at 6:45 am")
+        assertEquals(OperatorActionType.SET_ALARM, wakeAlarm?.action)
+        assertEquals(6, wakeAlarm?.hour)
+        assertEquals(45, wakeAlarm?.minute)
+
+        val wifiToggle = CommandParser.parseLocal("Turn on wifi")
+        assertEquals(OperatorActionType.OPEN_SETTINGS, wifiToggle?.action)
+        assertEquals("wifi", wifiToggle?.target)
     }
 
     @Test

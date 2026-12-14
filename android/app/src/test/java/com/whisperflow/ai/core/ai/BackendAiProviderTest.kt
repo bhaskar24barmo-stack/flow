@@ -169,6 +169,22 @@ class BackendAiProviderTest {
         assertTrue(local.generate("hi").isFailure)
     }
 
+    @Test
+    fun smartLocalModelFormatsOfflineTranscriptsAndPasswordlessHeaderIsSent() = runTest {
+        val local = SmartLocalModel()
+        assertTrue(local.isAvailable)
+        val formatted = local.generate("um first send notes second call Maya").getOrThrow()
+        assertEquals("• Send notes\n• Call Maya", formatted)
+
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"text":"Clean result."}"""))
+        val guestTokens = FakeTokenProvider(initialToken = null, refreshedToken = null)
+        val res = makeProvider(tokenProvider = guestTokens).rewrite("clean result", RewriteMode.POLISH)
+        assertEquals("Clean result.", res.getOrNull())
+        val req = server.takeRequest()
+        assertEquals(null, req.getHeader("Authorization"))
+        assertEquals("flowba-android-guest", req.getHeader("X-Flowba-Client"))
+    }
+
     private class FakeTokenProvider(
         private val initialToken: String? = "token-1",
         private val refreshedToken: String? = "token-2",

@@ -68,18 +68,11 @@ class BackendGroqSpeechToText @Inject constructor(
                 }
 
                 val token = tokenProvider.getValidAccessToken(forceRefresh = false)
-                if (token.isNullOrBlank()) {
-                    return@withContext Result.failure(SttError.Unauthorized)
-                }
-
                 val langCode = normalizeLanguageCode(language)
                 var response = executeMultipart(file, langCode, token)
-                if (response.code == 401) {
+                if (response.code == 401 && !token.isNullOrBlank()) {
                     response.close()
                     val refreshed = tokenProvider.getValidAccessToken(forceRefresh = true)
-                    if (refreshed.isNullOrBlank()) {
-                        return@withContext Result.failure(SttError.Unauthorized)
-                    }
                     response = executeMultipart(file, langCode, refreshed)
                 }
 
@@ -124,7 +117,7 @@ class BackendGroqSpeechToText @Inject constructor(
             }
         }
 
-    private fun executeMultipart(file: File, langCode: String?, token: String): okhttp3.Response {
+    private fun executeMultipart(file: File, langCode: String?, token: String?): okhttp3.Response {
         val mediaType = (if (file.name.endsWith(".m4a")) "audio/mp4" else "audio/wav").toMediaType()
         val multipart = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
@@ -138,13 +131,14 @@ class BackendGroqSpeechToText @Inject constructor(
             }
             .build()
 
-        val request = Request.Builder()
+        val requestBuilder = Request.Builder()
             .url("${config.backendUrl}/api/v1/stt")
-            .header("Authorization", "Bearer $token")
+            .header("X-Flowba-Client", config.guestClientId)
             .post(multipart)
-            .build()
-
-        return sttClient.newCall(request).execute()
+        if (!token.isNullOrBlank()) {
+            requestBuilder.header("Authorization", "Bearer $token")
+        }
+        return sttClient.newCall(requestBuilder.build()).execute()
     }
 
     private fun mapHttpError(code: Int, rawBody: String): SttError {

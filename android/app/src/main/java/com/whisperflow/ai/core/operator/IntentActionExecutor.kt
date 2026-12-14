@@ -47,21 +47,31 @@ class IntentActionExecutor @Inject constructor(
 
     private fun launchAppByNameOrPackage(query: String): ActionExecutionResult {
         val pm = context.packageManager
-        pm.getLaunchIntentForPackage(query)?.let { intent ->
-            return startActivityIntent(intent, "Launched $query")
+        val raw = query.trim().trim('"', '\'')
+        pm.getLaunchIntentForPackage(raw)?.let { intent ->
+            return startActivityIntent(intent, "Opened $raw")
         }
 
+        val normalized = SPOKEN_APP_ALIASES[raw.lowercase()] ?: raw.lowercase()
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val normalized = query.trim().lowercase()
-        val match = runCatching {
-            pm.queryIntentActivities(launcher, 0).firstOrNull { ri ->
-                val pkg = ri.activityInfo?.packageName.orEmpty()
+        val candidates = runCatching { pm.queryIntentActivities(launcher, 0) }.getOrNull().orEmpty()
+        val match = candidates
+            .mapNotNull { ri ->
+                val pkg = ri.activityInfo?.packageName?.lowercase().orEmpty()
                 val label = ri.loadLabel(pm)?.toString().orEmpty()
-                label.equals(normalized, ignoreCase = true) ||
-                    label.lowercase().contains(normalized) ||
-                    pkg.lowercase() == normalized
+                val labelLower = label.lowercase()
+                val score = when {
+                    labelLower == normalized || pkg == normalized -> 100
+                    labelLower.startsWith(normalized) -> 80
+                    labelLower.contains(normalized) -> 60
+                    pkg.contains(normalized) -> 40
+                    normalized.contains(labelLower) && labelLower.length >= 3 -> 25
+                    else -> 0
+                }
+                if (score > 0) score to ri else null
             }
-        }.getOrNull()
+            .maxByOrNull { it.first }
+            ?.second
 
         val pkg = match?.activityInfo?.packageName
             ?: return ActionExecutionResult(false, "App '$query' not found on device.")
@@ -166,5 +176,25 @@ class IntentActionExecutor @Inject constructor(
 
     private companion object {
         const val TAG = "IntentExecutor"
+        val SPOKEN_APP_ALIASES = mapOf(
+            "wa" to "whatsapp",
+            "whats app" to "whatsapp",
+            "yt" to "youtube",
+            "insta" to "instagram",
+            "ig" to "instagram",
+            "calc" to "calculator",
+            "cam" to "camera",
+            "msgs" to "messages",
+            "sms" to "messages",
+            "gm" to "gmail",
+            "mail" to "gmail",
+            "gmaps" to "maps",
+            "google maps" to "maps",
+            "tg" to "telegram",
+            "tele" to "telegram",
+            "x" to "twitter",
+            "browser" to "chrome",
+            "music" to "spotify",
+        )
     }
 }

@@ -58,7 +58,7 @@ class VoiceConversationCoordinator @Inject constructor(
         }
         val unavailable = aiRepository.unavailableReason()
         if (unavailable != null) {
-            return Result.failure(AiException(AiError.Unauthorized))
+            return Result.failure(AiException(AiError.NotConfigured))
         }
 
         val convId = ensureTalkConversation()

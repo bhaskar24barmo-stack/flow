@@ -12,9 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -37,7 +36,6 @@ import com.whisperflow.ai.core.design.WhisperFlowTheme
 import com.whisperflow.ai.feature.auth.AuthViewModel
 import com.whisperflow.ai.feature.chat.ChatScreen
 import com.whisperflow.ai.feature.dashboard.DashboardScreen
-import com.whisperflow.ai.feature.diagnostics.DiagnosticsScreen
 import com.whisperflow.ai.feature.history.HistoryScreen
 import com.whisperflow.ai.feature.settings.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
@@ -103,16 +101,27 @@ private fun AppRoot(
     var tab by rememberSaveable {
         mutableIntStateOf(
             when {
-                openDiagnosticsSignal > 0 -> 4
                 openChatSignal > 0 -> 1
-                openSettingsSignal > 0 -> 3
+                openDiagnosticsSignal > 0 || openSettingsSignal > 0 -> 3
                 else -> 0
             }
         )
     }
-    LaunchedEffect(openDiagnosticsSignal) { if (openDiagnosticsSignal > 0) tab = 4 }
+    var healthFocusSignal by rememberSaveable { mutableIntStateOf(if (openDiagnosticsSignal > 0 || openSettingsSignal > 0) 1 else 0) }
+
+    LaunchedEffect(openDiagnosticsSignal) {
+        if (openDiagnosticsSignal > 0) {
+            healthFocusSignal++
+            tab = 3
+        }
+    }
     LaunchedEffect(openChatSignal) { if (openChatSignal > 0) tab = 1 }
-    LaunchedEffect(openSettingsSignal) { if (openSettingsSignal > 0) tab = 3 }
+    LaunchedEffect(openSettingsSignal) {
+        if (openSettingsSignal > 0) {
+            healthFocusSignal++
+            tab = 3
+        }
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -128,8 +137,8 @@ private fun AppRoot(
                 NavigationBarItem(
                     selected = tab == 1,
                     onClick = { tab = 1 },
-                    icon = { Icon(Icons.Filled.MailOutline, null) },
-                    label = { Text("Chat", maxLines = 1, softWrap = false, fontSize = 11.sp) },
+                    icon = { Icon(Icons.Filled.Call, null) },
+                    label = { Text("Talk", maxLines = 1, softWrap = false, fontSize = 11.sp) },
                 )
                 NavigationBarItem(
                     selected = tab == 2,
@@ -143,25 +152,21 @@ private fun AppRoot(
                     icon = { Icon(Icons.Filled.Settings, null) },
                     label = { Text("Settings", maxLines = 1, softWrap = false, fontSize = 11.sp) },
                 )
-                NavigationBarItem(
-                    selected = tab == 4,
-                    onClick = { tab = 4 },
-                    icon = { Icon(Icons.Filled.Info, null) },
-                    label = { Text("Status", maxLines = 1, softWrap = false, fontSize = 11.sp) },
-                )
             }
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
                 0 -> DashboardScreen(
-                    onOpenSettings = { tab = 3 },
+                    onOpenSettings = {
+                        healthFocusSignal++
+                        tab = 3
+                    },
                     onOpenChat = { tab = 1 },
                 )
                 1 -> ChatScreen()
                 2 -> HistoryScreen()
-                3 -> SettingsScreen()
-                else -> DiagnosticsScreen()
+                else -> SettingsScreen(openHealthSignal = healthFocusSignal)
             }
         }
     }

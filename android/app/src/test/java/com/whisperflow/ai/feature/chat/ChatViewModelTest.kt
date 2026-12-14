@@ -92,18 +92,36 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun sendMessageWhenSignedOutShowsActionableSignInError() = runTest(testDispatcher) {
+    fun sendMessageWorksPasswordlessWhenSignedOut() = runTest(testDispatcher) {
         val dao = FakeChatDao()
-        val vm = makeViewModel(dao = dao, signedIn = false)
+        val speaker = FakeSpeechSpeaker()
+        val vm = makeViewModel(dao = dao, signedIn = false, speaker = speaker)
 
         val collectJob = launch { vm.uiState.collect {} }
         vm.sendMessage("Hello?")
         advanceUntilIdle()
 
         val state = vm.uiState.value
-        assertTrue(state.requiresSignIn)
+        assertFalse(state.requiresSignIn)
+        assertEquals(2, state.messages.size)
+        assertEquals("Hello from AI", state.messages[1].content)
+        assertEquals("Hello from AI", speaker.lastSpoken)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun sendMessageShowsErrorWhenBackendUrlMissing() = runTest(testDispatcher) {
+        val dao = FakeChatDao()
+        val vm = makeViewModel(dao = dao, signedIn = false, backendUrl = "")
+
+        val collectJob = launch { vm.uiState.collect {} }
+        vm.sendMessage("Hello?")
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertFalse(state.requiresSignIn)
         assertNotNull(state.errorMessage)
-        assertTrue(state.errorMessage!!.contains("Sign in", ignoreCase = true))
         assertEquals(0, state.messages.size)
 
         collectJob.cancel()
@@ -148,9 +166,10 @@ class ChatViewModelTest {
         inserter: FakeTextInserter = FakeTextInserter(),
         settingsSource: FakeSettingsSource = FakeSettingsSource(AppSettings()),
         cloudSync: FakeCloudSyncPort = FakeCloudSyncPort(),
+        backendUrl: String = "https://api.example.com",
     ): ChatViewModel {
         val config = AppConfig(
-            backendUrl = "https://api.example.com",
+            backendUrl = backendUrl,
             supabaseUrl = "https://proj.supabase.co",
             supabaseAnonKey = "anon",
             googleWebClientId = "",

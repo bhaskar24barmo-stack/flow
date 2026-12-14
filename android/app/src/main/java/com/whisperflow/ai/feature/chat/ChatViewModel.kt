@@ -106,21 +106,21 @@ class ChatViewModel @Inject constructor(
             streamingReply = reply,
             isStreaming = streaming,
             isSpeaking = speaking,
-            isSignedIn = signedIn,
+            isSignedIn = aiRepository.isCloudReady(),
             isBackendConfigured = authRepository.isBackendConfigured,
             localModelInfo = aiRepository.localModel.modelName,
             errorMessage = err,
-            requiresSignIn = signIn || !signedIn,
+            requiresSignIn = signIn,
             statusBanner = banner,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ChatUiState(
-            isSignedIn = authRepository.session.value != null,
+            isSignedIn = aiRepository.isCloudReady(),
             isBackendConfigured = authRepository.isBackendConfigured,
             localModelInfo = aiRepository.localModel.modelName,
-            requiresSignIn = authRepository.session.value == null,
+            requiresSignIn = false,
         ),
     )
 
@@ -167,7 +167,7 @@ class ChatViewModel @Inject constructor(
         val unavailable = aiRepository.unavailableReason()
         if (unavailable != null) {
             errorMessage.value = unavailable
-            requiresSignIn.value = authRepository.session.value == null
+            requiresSignIn.value = false
             return
         }
         requiresSignIn.value = false
@@ -223,7 +223,11 @@ class ChatViewModel @Inject constructor(
             streamingReply.value = ""
             val replyBuilder = StringBuilder()
 
-            aiRepository.streamChat(historyForApi, conversationId = convId).collect { event ->
+            aiRepository.streamChat(
+                historyForApi,
+                conversationId = convId,
+                voiceMode = latestSettings.value.voiceRepliesEnabled,
+            ).collect { event ->
                 when (event) {
                     is ChatStreamEvent.Delta -> {
                         replyBuilder.append(event.text)
@@ -279,7 +283,7 @@ class ChatViewModel @Inject constructor(
                         streamingReply.value = ""
                         isStreaming.value = false
                         errorMessage.value = event.error.userMessage
-                        requiresSignIn.value = event.error is AiError.Unauthorized
+                        requiresSignIn.value = false
                     }
                 }
             }

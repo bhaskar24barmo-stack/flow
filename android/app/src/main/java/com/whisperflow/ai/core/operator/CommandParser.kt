@@ -30,7 +30,7 @@ class CommandParser @Inject constructor(
             return Result.failure(
                 IllegalArgumentException(
                     "Couldn't match command locally. Try 'open WhatsApp', 'set timer for 5 minutes', " +
-                        "'set alarm for 7:30', 'search maps for coffee', or sign in for Cloud AI parsing."
+                        "'set alarm for 7:30', or 'search maps for coffee'."
                 )
             )
         }
@@ -64,29 +64,37 @@ class CommandParser @Inject constructor(
     }
 
     companion object {
-        private val alarmRegex = Regex("""(?i)\b(?:set\s+)?alarm\s+(?:for\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""")
-        private val timerRegex = Regex("""(?i)\b(?:set\s+)?timer\s+(?:for\s+)?(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b""")
-        private val reminderRegex = Regex("""(?i)^(?:remind me to|create (?:a )?reminder(?: to)?)\s+(.+)$""")
-        private val callRegex = Regex("""(?i)^(?:call|dial)\s+([0-9+\-*#\s]{3,})$""")
-        private val composeRegex = Regex("""(?i)^(?:text|message|sms|send message to)\s+([^\s:]+)(?:\s+(?:saying|that|:)\s+(.+))?$""")
-        private val mapRegex = Regex("""(?i)^(?:search maps?(?: for)?|directions? to|navigate to|find on maps?)\s+(.+)$""")
-        private val settingsRegex = Regex("""(?i)^(?:open\s+)?(wifi|wi-fi|bluetooth|accessibility|notifications?|battery|display|sound|location|security|apps?)\s+settings$|^open settings$""")
-        private val openAppRegex = Regex("""(?i)^(?:open|launch|start)\s+(.+)$""")
+        private val politePrefixRegex = Regex("""(?i)^(?:hey\s+flowba|ok\s+flowba|okay\s+flowba|flowba|please|can\s+you|could\s+you|would\s+you|will\s+you|go\s+ahead\s+and|help\s+me|i\s+want\s+you\s+to|i\s+want\s+to)[,\s]+""")
+        private val alarmRegex = Regex("""(?i)\b(?:(?:set\s+(?:an\s+)?)?alarm\s+(?:for\s+|at\s+)?|wake\s+me\s+(?:up\s+)?(?:at\s+)?)(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\b""")
+        private val timerRegex = Regex("""(?i)\b(?:set\s+(?:a\s+)?)?timer\s+(?:for\s+)?(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b""")
+        private val reminderRegex = Regex("""(?i)^(?:remind me to|create (?:a )?reminder(?: to)?|add (?:a )?reminder(?: to)?)\s+(.+)$""")
+        private val callRegex = Regex("""(?i)^(?:call|dial|phone)\s+([0-9+\-*#\s]{3,})$""")
+        private val composeRegex = Regex("""(?i)^(?:text|message|sms|send\s+(?:a\s+)?message\s+to)\s+([^\s:]+)(?:\s+(?:saying|that|:)\s+(.+))?$""")
+        private val mapRegex = Regex("""(?i)^(?:search maps?(?: for)?|directions? to|navigate to|find on maps?|take me to)\s+(.+)$""")
+        private val settingsRegex = Regex("""(?i)^(?:(?:open|show|turn\s+on|turn\s+off|enable|disable|toggle)\s+)?(?:the\s+)?(wifi|wi-fi|bluetooth|accessibility|notifications?|battery|display|sound|location|security|apps?)(?:\s+settings)?$|^open\s+(?:the\s+)?settings$""")
+        private val openAppRegex = Regex("""(?i)^(?:open|launch|start|run)\s+(?:the\s+)?(.+?)(?:\s+app)?$""")
 
         fun parseLocal(utterance: String): ParsedCommand? {
-            val text = utterance.trim()
+            var text = utterance.trim().trimEnd('.', '!', '?').trim()
+            var stripped: String
+            while (true) {
+                stripped = politePrefixRegex.replaceFirst(text, "").trim()
+                if (stripped == text) break
+                text = stripped
+            }
+            if (text.isEmpty()) return null
 
             alarmRegex.find(text)?.let { m ->
                 var hour = m.groupValues[1].toIntOrNull() ?: return null
                 val minute = m.groupValues[2].toIntOrNull() ?: 0
-                val ampm = m.groupValues[3].lowercase()
+                val ampm = m.groupValues[3].replace(".", "").lowercase()
                 if (ampm == "pm" && hour in 1..11) hour += 12
                 if (ampm == "am" && hour == 12) hour = 0
                 return ParsedCommand(
                     action = OperatorActionType.SET_ALARM,
                     hour = hour,
                     minute = minute,
-                    label = "WhisperFlow Alarm",
+                    label = "Flowba Alarm",
                 )
             }
 
@@ -101,7 +109,7 @@ class CommandParser @Inject constructor(
                 return ParsedCommand(
                     action = OperatorActionType.SET_TIMER,
                     seconds = amount * multiplier,
-                    label = "WhisperFlow Timer",
+                    label = "Flowba Timer",
                 )
             }
 
@@ -149,7 +157,7 @@ class CommandParser @Inject constructor(
             }
 
             openAppRegex.find(text)?.let { m ->
-                val app = m.groupValues[1].trim()
+                val app = m.groupValues[1].trim().trim('"', '\'')
                 if (app.isNotEmpty()) {
                     return ParsedCommand(
                         action = OperatorActionType.OPEN_APP,

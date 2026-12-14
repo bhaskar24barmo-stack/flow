@@ -14,12 +14,11 @@ class AiRepository @Inject constructor(
     private val config: AppConfig,
 ) {
     fun unavailableReason(): String? = when {
-        !config.isBackendConfigured -> "Backend URL not configured in local.properties."
-        authRepository.session.value == null -> "Sign in in Settings to use Cloud AI."
+        !config.isBackendConfigured -> "Cloud backend URL is not configured in local.properties."
         else -> null
     }
 
-    fun isCloudReady(): Boolean = unavailableReason() == null
+    fun isCloudReady(): Boolean = config.isBackendConfigured
 
     fun streamChat(
         messages: List<ChatMessage>,

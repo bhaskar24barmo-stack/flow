@@ -19,7 +19,7 @@ class AppSettingsTest {
         assertEquals(1, d.skin)
         assertEquals(-1, d.posX)
         assertEquals(-1, d.posY)
-        assertFalse(d.autoInsert)
+        assertTrue(d.autoInsert)
         assertTrue(d.blocklistEnabled)
         assertEquals(Blocklist.DEFAULT_PACKAGES, d.blockedPackages)
         assertTrue(d.voiceRepliesEnabled)
@@ -42,10 +42,11 @@ class AppSettingsTest {
             targetLanguage = "hi",
             characterSizeDp = 140,
             roamingEnabled = false,
+            roamStyle = "calm",
             skin = 2,
             posX = 320,
             posY = 640,
-            autoInsert = true,
+            autoInsert = false,
             blocklistEnabled = false,
             blockedPackages = setOf("com.custom.app"),
             voiceRepliesEnabled = true,
@@ -83,7 +84,7 @@ class AppSettingsTest {
     @Test fun settingsCodecFallsBackToDefaultPackagesWhenUnset() {
         val restored = SettingsCodec.fromMap(emptyMap())
         assertEquals(Blocklist.DEFAULT_PACKAGES, restored.blockedPackages)
-        assertFalse(restored.autoInsert)
+        assertTrue(restored.autoInsert)
     }
 
     @Test fun nextSpeechLanguageCyclesThroughList() {

@@ -17,4 +17,16 @@ class TextCleanerTest {
     @Test fun cleanCapitalizesAfterNewline() {
         assertEquals("First line.\nSecond line", TextCleaner.clean("first line.\n second line"))
     }
+
+    @Test fun whisperFlowFormatBuildsBulletPointsAndRemovesFillers() {
+        val out = TextCleaner.whisperFlowFormat(
+            "um first buy milk second call Sam third send the report"
+        )
+        assertEquals("• Buy milk\n• Call Sam\n• Send the report", out)
+    }
+
+    @Test fun whisperFlowFormatResolvesSelfCorrections() {
+        val out = TextCleaner.whisperFlowFormat("start at 3 pm wait no let's meet at 4 pm tomorrow")
+        assertEquals("Let's meet at 4 pm tomorrow", out)
+    }
 }

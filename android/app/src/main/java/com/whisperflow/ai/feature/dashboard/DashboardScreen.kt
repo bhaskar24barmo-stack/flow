@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
-import com.whisperflow.ai.feature.auth.AuthViewModel
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -66,7 +65,6 @@ import com.whisperflow.ai.core.permissions.PermissionChecks
 import com.whisperflow.ai.feature.floating.CharacterManifestLoader
 import com.whisperflow.ai.feature.floating.CharacterView
 import com.whisperflow.ai.feature.operator.PhoneOperatorActivity
-import com.whisperflow.ai.feature.screen.ScreenIntelligenceActivity
 import com.whisperflow.ai.feature.settings.SettingsViewModel
 import com.whisperflow.ai.model.CharacterState
 import com.whisperflow.ai.service.overlay.OverlayService
@@ -82,7 +80,6 @@ private data class SetupStep(
 @Composable
 fun DashboardScreen(
     settingsVm: SettingsViewModel = hiltViewModel(),
-    authVm: AuthViewModel = hiltViewModel(),
     onOpenSettings: () -> Unit = {},
     onOpenChat: () -> Unit = {},
 ) {
@@ -92,6 +89,9 @@ fun DashboardScreen(
     var showA11yDisclosure by remember { mutableStateOf(false) }
     var testText by remember { mutableStateOf("") }
     var previewMode by remember { mutableIntStateOf(0) } // 0=Idle, 1=Listen, 2=Speak, 3=Walk
+    var setupExpanded by remember(refresh) {
+        mutableStateOf(!(PermissionChecks.micGranted(context) && PermissionChecks.overlayGranted(context)))
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -106,9 +106,7 @@ fun DashboardScreen(
 
     val running by OverlayService.isRunning.collectAsState()
     val settings by settingsVm.settings.collectAsState()
-    val authUi by authVm.uiState.collectAsState()
-    val session = authUi.session
-    val aiActive = session != null && settings.aiPolishEnabled
+    val aiActive = BuildConfig.WHISPERFLOW_BACKEND_URL.isNotBlank() && settings.aiPolishEnabled
     val characterEntries = remember(context) { CharacterManifestLoader.loadFromAssets(context) }
     val selectedEntry = remember(characterEntries, settings.selectedCharacterId) {
         CharacterManifestLoader.findById(characterEntries, settings.selectedCharacterId)
@@ -307,7 +305,30 @@ fun DashboardScreen(
             }
         } else {
             Button(onClick = { OverlayService.start(context) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                Text(if (ready) "Show Flowba avatar on screen" else "Grant overlay + microphone first")
+                Text(if (ready) "Show Flowba creature on screen" else "Grant overlay + microphone below")
+            }
+        }
+
+        // Visual How-To-Use Quick Guide so controls feel crystal clear
+        GlassCard {
+            Text("How Flowba Works", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GuideTile(
+                    title = "Tap Creature",
+                    detail = "Opens Circular Tool Ring",
+                    modifier = Modifier.weight(1f),
+                )
+                GuideTile(
+                    title = "Hold Creature",
+                    detail = "Speak & release to type",
+                    modifier = Modifier.weight(1f),
+                )
+                GuideTile(
+                    title = "Talk 1-to-1",
+                    detail = "Auto-sends & replies aloud",
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
 
@@ -320,12 +341,12 @@ fun DashboardScreen(
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Flow AI Engine (OpenRouter)", style = MaterialTheme.typography.titleMedium)
+                    Text("Flowba Voice & AI Engine", style = MaterialTheme.typography.titleMedium)
                     Text(
                         when {
-                            session == null -> "Sign in to polish your speech with OpenRouter AI (fillers removed, grammar & formatting enhanced)."
-                            settings.aiPolishEnabled -> "Active: OpenRouter automatically polishes every voice-to-text dictation."
-                            else -> "Paused: Turn on Auto AI Polish in Settings or below for smarter dictations."
+                            BuildConfig.WHISPERFLOW_BACKEND_URL.isBlank() -> "Offline WhisperFlow formatting + phone control active."
+                            settings.aiPolishEnabled -> "Always ready: 1-to-1 Talk, direct chat typing, bullet polish & phone control."
+                            else -> "Direct speech mode active. Turn on Auto AI Polish anytime."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -334,54 +355,97 @@ fun DashboardScreen(
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (session == null) {
-                    Button(onClick = onOpenSettings) {
-                        Text("Sign in for OpenRouter AI")
-                    }
-                } else {
-                    OutlinedButton(onClick = { settingsVm.save(settings.copy(aiPolishEnabled = !settings.aiPolishEnabled)) }) {
-                        Text(if (settings.aiPolishEnabled) "AI Polish: ON" else "Enable AI Polish")
-                    }
-                    Button(onClick = onOpenChat) {
-                        Text("Open AI Chat")
-                    }
+                OutlinedButton(onClick = { settingsVm.save(settings.copy(aiPolishEnabled = !settings.aiPolishEnabled)) }) {
+                    Text(if (settings.aiPolishEnabled) "AI Polish: ON" else "Enable Polish")
+                }
+                Button(onClick = onOpenChat) {
+                    Text("Open Talk")
+                }
+                OutlinedButton(onClick = onOpenSettings) {
+                    Text("Settings")
                 }
             }
         }
 
         GlassCard {
-            Text("Setup", style = MaterialTheme.typography.titleMedium)
-            steps.forEach { step ->
-                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { setupExpanded = !setupExpanded },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
-                        if (step.done) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                        if (ready) Icons.Filled.CheckCircle else Icons.Filled.Warning,
                         contentDescription = null,
-                        tint = if (step.done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                        tint = if (ready) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(step.title, style = MaterialTheme.typography.bodyLarge)
-                        Text(step.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (!step.done) {
-                        TextButton(onClick = step.action) { Text(step.actionLabel) }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            if (ready) "Device Setup Ready" else "Device Setup Required",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            if (setupExpanded) "Tap to collapse checklist" else "All core permissions active · Tap to review battery & OEM tips",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
+                Text(
+                    if (setupExpanded) "Hide" else "Review",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
-                    "If the Accessibility switch is greyed out (sideloaded app, Android 13+): " +
-                        "Settings > Apps > WhisperFlow AI > ⋮ > Allow restricted settings, then try again."
-                } else {
-                    "Sideload Edition (Play Protect safe): Accessibility Service is omitted for friction-free browser installs. " +
-                        "Dictation copies automatically to clipboard, or enable WhisperFlow Voice Keyboard below for 1-tap direct typing."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+
+            if (setupExpanded) {
+                Spacer(Modifier.height(8.dp))
+                steps.forEach { step ->
+                    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (step.done) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = if (step.done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(step.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(step.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (!step.done) {
+                            TextButton(onClick = step.action) { Text(step.actionLabel) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
+                        "If the Accessibility switch is greyed out (sideloaded app, Android 13+): " +
+                            "Settings > Apps > Flowba AI > ⋮ > Allow restricted settings, then try again."
+                    } else {
+                        "Sideload Edition (Play Protect safe): Accessibility Service is omitted for friction-free browser installs. " +
+                            "Dictation copies automatically to clipboard, or enable Flowba Voice Keyboard below for 1-tap direct typing."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { openBatterySettings(context) }) { Text("Battery: allow background running") }
+            }
+        }
+
+        GlassCard {
+            Text("Try it here", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { openBatterySettings(context) }) { Text("Battery: allow background running") }
+            OutlinedTextField(
+                value = testText,
+                onValueChange = { testText = it },
+                label = { Text("Tap here, then hold Flowba creature to speak") },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         GlassCard {
@@ -427,19 +491,17 @@ fun DashboardScreen(
             Text("Assistant Tools", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (BuildConfig.HAS_ACCESSIBILITY_FEATURES) {
-                    OutlinedButton(
-                        onClick = { ScreenIntelligenceActivity.launch(context) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Screen AI")
-                    }
+                OutlinedButton(
+                    onClick = onOpenChat,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("1-to-1 Talk")
                 }
                 Button(
                     onClick = { PhoneOperatorActivity.launch(context) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Phone Operator")
+                    Text("Phone Control")
                 }
             }
         }
@@ -456,14 +518,14 @@ fun DashboardScreen(
         }
     }
 
-    if (showA11yDisclosure) {
+        if (showA11yDisclosure) {
         AlertDialog(
             onDismissRequest = { showA11yDisclosure = false },
             title = { Text("Accessibility access") },
             text = {
                 Text(
-                    "WhisperFlow uses Android's Accessibility service only to type the words you dictate " +
-                        "into the text field you are using. It acts only when you hold the floating assistant, " +
+                    "Flowba AI uses Android's Accessibility service only to type the words you dictate " +
+                        "into the text field you are using. It acts only when you hold or trigger the floating creature, " +
                         "never reads or types into password fields, and does not collect or send screen content."
                 )
             },
@@ -481,5 +543,24 @@ fun DashboardScreen(
 private fun openBatterySettings(context: Context) {
     runCatching {
         context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+}
+
+@Composable
+private fun GuideTile(
+    title: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0x16FFFFFF))
+            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(12.dp))
+            .padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = Color.White)
+        Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -1,6 +1,6 @@
 # Flowba AI (WhisperFlow AI)
 
-**Flowba AI** is a privacy-first native Android voice companion (Kotlin + Jetpack Compose) with an always-on floating animated avatar for one-to-one voice conversation (**Talk mode** with OpenRouter AI + Text-to-Speech) and cross-app hold-to-talk dictation powered by **Groq Whisper (`whisper-large-v3-turbo`)** via our Next.js App Router backend on Vercel and Supabase Postgres.
+**Flowba AI (`v1.2.0`)** is a privacy-first, zero-sign-up native Android voice companion (Kotlin + Jetpack Compose) with a floating circular radial control ring, customizable animated creatures, one-to-one voice conversation (**Talk mode** with OpenRouter AI, phone intent control, and Text-to-Speech), and cross-app direct speech-to-text powered by **Groq Whisper (`whisper-large-v3-turbo`)** + WhisperFlow bullet/self-correction polish via our Next.js App Router backend on Vercel.
 
 ## Monorepo Layout
 

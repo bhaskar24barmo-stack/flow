@@ -54,7 +54,7 @@ data class AppSettings(
     val skin: Int = 1,
     val posX: Int = -1,
     val posY: Int = -1,
-    val autoInsert: Boolean = false,
+    val autoInsert: Boolean = true,
     val blocklistEnabled: Boolean = true,
     val blockedPackages: Set<String> = Blocklist.DEFAULT_PACKAGES,
     val voiceRepliesEnabled: Boolean = true,

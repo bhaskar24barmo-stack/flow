@@ -35,9 +35,30 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
     val availableVoices: StateFlow<List<String>> = speechSpeaker.availableVoices
+    val isSpeaking: StateFlow<Boolean> = speechSpeaker.isSpeaking
+    val ttsError: StateFlow<String?> = speechSpeaker.ttsError
 
     init {
         speechSpeaker.warmUpVoices()
+    }
+
+    fun testVoicePreview() {
+        val s = settings.value
+        val sample = if (s.ttsLanguageTag.startsWith("hi", ignoreCase = true)) {
+            "नमस्ते! मैं फ्लोबा एआई हूँ, अब आपकी आवाज़ साफ़ और स्पष्ट सुनाई देगी।"
+        } else {
+            "Hi! I'm Flowba AI. Tap me anytime for the circular tool wheel, or hold to speak cleanly."
+        }
+        speechSpeaker.speak(
+            text = sample,
+            localeTag = s.ttsLanguageTag,
+            speed = s.ttsSpeed,
+            voiceName = s.ttsVoiceName,
+        )
+    }
+
+    fun stopVoicePreview() {
+        speechSpeaker.stop()
     }
 
     private val _dataStatus = MutableStateFlow<String?>(null)

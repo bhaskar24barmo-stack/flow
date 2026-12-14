@@ -40,8 +40,8 @@ class DictationPostProcessorTest {
         server.shutdown()
     }
 
-    private fun buildProcessor(signedIn: Boolean): DictationPostProcessor {
-        val baseUrl = server.url("/").toString().trimEnd('/')
+    private fun buildProcessor(signedIn: Boolean, backendConfigured: Boolean = true): DictationPostProcessor {
+        val baseUrl = if (backendConfigured) server.url("/").toString().trimEnd('/') else ""
         val cfg = AppConfig(
             backendUrl = baseUrl,
             supabaseUrl = if (signedIn) baseUrl else "",
@@ -110,10 +110,10 @@ class DictationPostProcessorTest {
     }
 
     @Test
-    fun fallsBackToLocalCleanTextWhenSignedOut() = runTest {
-        val processor = buildProcessor(signedIn = false)
+    fun fallsBackToLocalWhisperFlowFormatWhenOffline() = runTest {
+        val processor = buildProcessor(signedIn = false, backendConfigured = false)
         val result = processor.process(
-            raw = "  hello world  ",
+            raw = "  um hello world  ",
             settings = AppSettings(aiPolishEnabled = true, translateEnabled = false),
         )
 
@@ -121,6 +121,28 @@ class DictationPostProcessorTest {
         assertEquals("Hello world", result.finalText)
         assertNotNull(result.aiStatusNote)
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun polishesViaGuestClientHeaderWhenSignedOut() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"text":"Hello team, ready to start."}""")
+        )
+
+        val processor = buildProcessor(signedIn = false, backendConfigured = true)
+        val result = processor.process(
+            raw = "um hello team ready to start",
+            settings = AppSettings(aiPolishEnabled = true, translateEnabled = false),
+        )
+
+        assertTrue(result.usedAiPolish)
+        assertEquals("Hello team, ready to start.", result.finalText)
+        val req = server.takeRequest()
+        assertEquals("/api/v1/ai/rewrite", req.path)
+        assertTrue(!req.getHeader("X-Flowba-Client").isNullOrBlank())
     }
 
     @Test

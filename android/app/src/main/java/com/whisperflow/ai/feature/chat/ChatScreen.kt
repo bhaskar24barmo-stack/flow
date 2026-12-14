@@ -58,7 +58,6 @@ import com.whisperflow.ai.core.design.GlassCard
 import com.whisperflow.ai.core.design.WfBlue
 import com.whisperflow.ai.core.design.WfViolet
 import com.whisperflow.ai.data.db.ChatMessageEntity
-import com.whisperflow.ai.feature.auth.AuthAccountCard
 
 @Composable
 fun ChatScreen(
@@ -68,7 +67,6 @@ fun ChatScreen(
     val state by vm.uiState.collectAsState()
     var inputText by remember { mutableStateOf("") }
     var showConversationsMenu by remember { mutableStateOf(false) }
-    var showAuthCard by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(state.messages.size, state.streamingReply.length) {
@@ -161,36 +159,6 @@ fun ChatScreen(
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("New")
-                }
-            }
-        }
-
-        // Signed-out / Auth card prompt
-        if (!state.isSignedIn || showAuthCard) {
-            if (!state.isSignedIn && !showAuthCard) {
-                GlassCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Cloud AI requires sign-in", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Sign in to chat or rewrite. Dictation & on-device translation stay available offline.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        OutlinedButton(onClick = { showAuthCard = true }) {
-                            Text("Sign in")
-                        }
-                    }
-                }
-            } else {
-                AuthAccountCard(compactHeader = "Sign in to Cloud AI")
-                if (state.isSignedIn) {
-                    TextButton(onClick = { showAuthCard = false }) { Text("Hide account card") }
                 }
             }
         }

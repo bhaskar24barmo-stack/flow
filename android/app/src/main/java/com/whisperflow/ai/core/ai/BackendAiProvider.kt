@@ -108,11 +108,6 @@ class BackendAiProvider @Inject constructor(
             return@flow
         }
         val initialToken = tokenProvider.getValidAccessToken(forceRefresh = false)
-        if (initialToken.isNullOrBlank()) {
-            emit(ChatStreamEvent.Error(AiError.Unauthorized))
-            return@flow
-        }
-
         val bodyJson = json.encodeToString(
             ChatApiRequest(
                 messages = messages,
@@ -124,13 +119,9 @@ class BackendAiProvider @Inject constructor(
         var response: Response? = null
         try {
             response = executePost("/api/v1/ai/chat", bodyJson, initialToken, acceptSse = true)
-            if (response.code == 401) {
+            if (response.code == 401 && !initialToken.isNullOrBlank()) {
                 response.close()
                 val refreshed = tokenProvider.getValidAccessToken(forceRefresh = true)
-                if (refreshed.isNullOrBlank()) {
-                    emit(ChatStreamEvent.Error(AiError.Unauthorized))
-                    return@flow
-                }
                 response = executePost("/api/v1/ai/chat", bodyJson, refreshed, acceptSse = true)
             }
 
@@ -245,11 +236,10 @@ class BackendAiProvider @Inject constructor(
             return@withContext Result.failure(AiException(AiError.NotConfigured))
         }
         val token = tokenProvider.getValidAccessToken(forceRefresh = false)
-            ?: return@withContext Result.failure(AiException(AiError.Unauthorized))
 
         try {
             var response = executePost(path, bodyJson, token, acceptSse = false)
-            if (response.code == 401) {
+            if (response.code == 401 && !token.isNullOrBlank()) {
                 response.close()
                 val refreshed = tokenProvider.getValidAccessToken(forceRefresh = true)
                     ?: return@withContext Result.failure(AiException(AiError.Unauthorized))
@@ -275,13 +265,16 @@ class BackendAiProvider @Inject constructor(
     private fun executePost(
         path: String,
         bodyJson: String,
-        bearerToken: String,
+        bearerToken: String?,
         acceptSse: Boolean,
     ): Response {
         val builder = Request.Builder()
             .url("${config.normalizedBackendUrl}$path")
-            .addHeader("Authorization", "Bearer $bearerToken")
+            .addHeader("X-Flowba-Client", config.guestClientId)
             .addHeader("Content-Type", "application/json")
+        if (!bearerToken.isNullOrBlank()) {
+            builder.addHeader("Authorization", "Bearer $bearerToken")
+        }
         if (acceptSse) {
             builder.addHeader("Accept", "text/event-stream")
         }

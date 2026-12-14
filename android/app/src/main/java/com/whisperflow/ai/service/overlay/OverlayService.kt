@@ -52,6 +52,11 @@ import com.whisperflow.ai.core.ai.VoiceConversationCoordinator
 import com.whisperflow.ai.core.auth.AuthRepository
 import com.whisperflow.ai.core.design.Skins
 import com.whisperflow.ai.core.diagnostics.AppLogger
+import com.whisperflow.ai.core.operator.ActionWhitelistValidator
+import com.whisperflow.ai.core.operator.CommandParser
+import com.whisperflow.ai.core.operator.IntentActionExecutor
+import com.whisperflow.ai.core.operator.OperatorActionType
+import com.whisperflow.ai.core.operator.ValidatedAction
 import com.whisperflow.ai.core.screen.ScreenCaptureStore
 import com.whisperflow.ai.core.text.InsertMethod
 import com.whisperflow.ai.core.text.InsertResult
@@ -70,6 +75,8 @@ import com.whisperflow.ai.data.CloudSyncRepository
 import com.whisperflow.ai.data.SettingsRepository
 import com.whisperflow.ai.data.db.DictationDao
 import com.whisperflow.ai.data.db.DictationEntity
+import com.whisperflow.ai.data.db.OperatorLogDao
+import com.whisperflow.ai.data.db.OperatorLogEntity
 import com.whisperflow.ai.feature.floating.BubbleEditActivity
 import com.whisperflow.ai.feature.floating.BubbleView
 import com.whisperflow.ai.feature.floating.CharacterEntry
@@ -126,6 +133,8 @@ class OverlayService : Service() {
     @Inject lateinit var authRepository: AuthRepository
     @Inject lateinit var cloudSyncRepository: CloudSyncRepository
     @Inject lateinit var voiceSpeaker: VoiceSpeaker
+    @Inject lateinit var intentExecutor: IntentActionExecutor
+    @Inject lateinit var operatorLogDao: OperatorLogDao
 
     private data class BubbleDraft(
         val rawText: String = "",
@@ -178,6 +187,8 @@ class OverlayService : Service() {
     private val talkPromptText = MutableStateFlow("")
     private val talkReplyText = MutableStateFlow("")
     private val talkStatusText = MutableStateFlow("")
+    private val pendingTalkAction = MutableStateFlow<ValidatedAction?>(null)
+    @Volatile private var bulletDictationOnce = false
     private var lastStopWasBargeIn = false
     private var characterEntries: List<CharacterEntry> = emptyList()
 
@@ -195,10 +206,14 @@ class OverlayService : Service() {
     private var sleepJob: Job? = null
     private var monitorJob: Job? = null
     private var processingJob: Job? = null
+    private var autoStopJob: Job? = null
     private var translateJob: Job? = null
     private var rewriteJob: Job? = null
     private var lastInteraction = SystemClock.elapsedRealtime()
     private var preKeyboardY: Int? = null
+    @Volatile private var speechHeardInTurn = false
+    @Volatile private var lastVoiceActivityMs = 0L
+    @Volatile private var dictationStartedMs = 0L
 
     // gesture state
     private var touchSlop = 0
@@ -213,7 +228,7 @@ class OverlayService : Service() {
     private val longPress = Runnable {
         if (!dragging && !dictating && processingJob?.isActive != true) {
             holding = true
-            beginDictation()
+            beginDictation(autoStopOnSilence = false)
         }
     }
 
@@ -240,6 +255,7 @@ class OverlayService : Service() {
             },
         )
         characterEntries = CharacterManifestLoader.loadFromAssets(applicationContext)
+        voiceSpeaker.warmUpVoices()
         registerScreenReceiver()
         createNotificationChannels()
         observeSpeakingState()
@@ -285,7 +301,7 @@ class OverlayService : Service() {
                         ) {
                             delay(450)
                             if (talkModeActive.value && settingsState.value.handsFreeTalkEnabled && !dictating) {
-                                beginDictation()
+                                beginDictation(autoStopOnSilence = true)
                             }
                         }
                     }
@@ -307,6 +323,7 @@ class OverlayService : Service() {
                 AppLogger.i(TAG, "Kill switch triggered (ACTION_STOP)")
                 statusResetJob?.cancel()
                 monitorJob?.cancel()
+                autoStopJob?.cancel()
                 engine.cancel()
                 voiceSpeaker.stop()
                 dictating = false
@@ -325,6 +342,7 @@ class OverlayService : Service() {
             ACTION_PAUSE -> {
                 AppLogger.i(TAG, "Overlay paused from notification")
                 pausedState.value = true
+                autoStopJob?.cancel()
                 engine.cancel()
                 voiceSpeaker.stop()
                 dictating = false
@@ -675,14 +693,15 @@ class OverlayService : Service() {
         val charLp = params ?: return
         dismissBubble()
         quickMenuVisible.value = true
+        applyAvatarVisibility()
         val m = resources.displayMetrics
-        val margin = dp(12)
-        val menuW = (m.widthPixels - margin * 2).coerceAtMost(dp(312))
+        val margin = dp(8)
+        val wheelSizePx = dp(294).coerceAtMost(m.widthPixels - margin * 2)
 
         if (quickMenuView == null) {
             val lp = WindowManager.LayoutParams(
-                menuW,
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                wheelSizePx,
+                wheelSizePx,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -699,12 +718,11 @@ class OverlayService : Service() {
                 setViewTreeViewModelStoreOwner(owner)
                 setContent {
                     val visible by quickMenuVisible.collectAsState()
-                    val session by authRepository.session.collectAsState()
                     val cfg by settingsState.collectAsState()
                     val entry = CharacterManifestLoader.findById(characterEntries, cfg.selectedCharacterId)
                     if (visible) {
                         QuickActionMenu(
-                            isSignedIn = session != null,
+                            isSignedIn = aiRepository.unavailableReason() == null,
                             hasAccessibilityFeatures = com.whisperflow.ai.BuildConfig.HAS_ACCESSIBILITY_FEATURES,
                             voiceRepliesEnabled = cfg.voiceRepliesEnabled,
                             roamingEnabled = cfg.roamingEnabled,
@@ -717,7 +735,13 @@ class OverlayService : Service() {
                             },
                             onDictate = {
                                 dismissQuickMenu()
-                                beginDictation()
+                                bulletDictationOnce = false
+                                beginDictation(autoStopOnSilence = true)
+                            },
+                            onBullets = {
+                                dismissQuickMenu()
+                                bulletDictationOnce = true
+                                beginDictation(autoStopOnSilence = true)
                             },
                             onRewrite = {
                                 dismissQuickMenu()
@@ -765,14 +789,15 @@ class OverlayService : Service() {
                 }
             }
             quickMenuView = compose
-            computeOverlayWindowCoords(lp, charLp, menuW, approxHeightDp = 250)
+            computeCenteredRadialCoords(lp, charLp, wheelSizePx)
             runCatching {
                 windowManager.addView(compose, lp)
             }.onFailure {
-                AppLogger.e(TAG, "Failed to add quick-action menu", it)
+                AppLogger.e(TAG, "Failed to add quick-action wheel", it)
                 quickMenuView = null
                 quickMenuParams = null
                 quickMenuVisible.value = false
+                applyAvatarVisibility()
             }
         } else {
             positionQuickMenuWindow()
@@ -784,11 +809,27 @@ class OverlayService : Service() {
         val lp = quickMenuParams ?: return
         val charLp = params ?: return
         val m = resources.displayMetrics
-        val margin = dp(12)
-        val menuW = (m.widthPixels - margin * 2).coerceAtMost(dp(312))
-        lp.width = menuW
-        computeOverlayWindowCoords(lp, charLp, menuW, approxHeightDp = 250)
+        val margin = dp(8)
+        val wheelSizePx = dp(294).coerceAtMost(m.widthPixels - margin * 2)
+        lp.width = wheelSizePx
+        lp.height = wheelSizePx
+        computeCenteredRadialCoords(lp, charLp, wheelSizePx)
         runCatching { windowManager.updateViewLayout(v, lp) }
+    }
+
+    private fun computeCenteredRadialCoords(
+        wheelLp: WindowManager.LayoutParams,
+        charLp: WindowManager.LayoutParams,
+        wheelSizePx: Int,
+    ) {
+        val m = resources.displayMetrics
+        val margin = dp(8)
+        val charCenterX = charLp.x + charLp.width / 2
+        val charCenterY = charLp.y + charLp.height / 2
+        val maxX = (m.widthPixels - wheelSizePx - margin).coerceAtLeast(margin)
+        val maxY = (m.heightPixels - wheelSizePx - dp(24)).coerceAtLeast(dp(28))
+        wheelLp.x = (charCenterX - wheelSizePx / 2).coerceIn(margin, maxX)
+        wheelLp.y = (charCenterY - wheelSizePx / 2).coerceIn(dp(28), maxY)
     }
 
     private fun dismissQuickMenu() {
@@ -796,6 +837,7 @@ class OverlayService : Service() {
         quickMenuView?.let { v -> runCatching { windowManager.removeView(v) } }
         quickMenuView = null
         quickMenuParams = null
+        applyAvatarVisibility()
     }
 
     private fun computeOverlayWindowCoords(
@@ -943,7 +985,7 @@ class OverlayService : Service() {
                 AppLogger.w(TAG, "Bubble translation failed", mlResult.exceptionOrNull())
                 bubbleDraft.value = bubbleDraft.value.copy(
                     isTranslating = false,
-                    statusMessage = "Translation unavailable offline (download model or sign in)",
+                    statusMessage = "Translation unavailable offline (connect or download language model)",
                 )
             }
         }
@@ -1145,7 +1187,7 @@ class OverlayService : Service() {
 
     // ---------------------------------------------------------------- dictation pipeline
 
-    private fun beginDictation() {
+    private fun beginDictation(autoStopOnSilence: Boolean = !holding) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -1156,6 +1198,7 @@ class OverlayService : Service() {
             return
         }
         statusResetJob?.cancel()
+        autoStopJob?.cancel()
         dismissQuickMenu()
         dismissBubble()
         voiceSpeaker.stop()
@@ -1166,19 +1209,41 @@ class OverlayService : Service() {
         val s = settingsState.value
         val useGroq = s.useGroqWhisper && aiRepository.isCloudReady() && GroqSpeechEngine.isDeviceOnline(applicationContext)
         liveStageMessage.value = if (useGroq) "Listening (Groq Whisper)…" else "Listening (Device)…"
-        liveTranscriptVisible.value = true
-        showLiveTranscriptWindow()
+        if (talkModeActive.value) {
+            talkStatusText.value = if (autoStopOnSilence) "Listening… speak naturally (auto-sends on pause)" else "Listening… release when done"
+            dismissLiveTranscriptWindow()
+        } else {
+            liveTranscriptVisible.value = true
+            showLiveTranscriptWindow()
+        }
         dictating = true
+        speechHeardInTurn = false
+        val nowMs = SystemClock.elapsedRealtime()
+        dictationStartedMs = nowMs
+        lastVoiceActivityMs = nowMs
+        if (autoStopOnSilence) {
+            startAutoStopSilenceWatcher()
+        }
+
         engine.start(s.speechLanguage, object : SpeechEngine.Listener {
             override fun onLevel(level: Float) {
                 audioLevel.value = level
+                if (level > 0.14f) {
+                    speechHeardInTurn = true
+                    lastVoiceActivityMs = SystemClock.elapsedRealtime()
+                }
             }
 
             override fun onPartial(text: String) {
                 partialSpeechText.value = text
+                if (text.isNotBlank()) {
+                    speechHeardInTurn = true
+                    lastVoiceActivityMs = SystemClock.elapsedRealtime()
+                }
             }
 
             override fun onFinal(text: String) {
+                autoStopJob?.cancel()
                 audioLevel.value = 0f
                 dictating = false
                 partialSpeechText.value = text
@@ -1186,8 +1251,12 @@ class OverlayService : Service() {
             }
 
             override fun onError(error: SpeechError) {
+                autoStopJob?.cancel()
                 audioLevel.value = 0f
                 dictating = false
+                if (talkModeActive.value) {
+                    talkStatusText.value = error.userMessage
+                }
                 showErrorState(error.userMessage)
                 if (error.needsForegroundRecovery) {
                     showRecoveryNotification(error.userMessage)
@@ -1196,8 +1265,41 @@ class OverlayService : Service() {
         })
     }
 
+    private fun startAutoStopSilenceWatcher() {
+        autoStopJob?.cancel()
+        autoStopJob = scope.launch {
+            while (isActive && dictating) {
+                delay(180L)
+                if (!dictating || holding) break
+                val now = SystemClock.elapsedRealtime()
+                val sinceStart = now - dictationStartedMs
+                val sinceVoice = now - lastVoiceActivityMs
+                when {
+                    speechHeardInTurn && sinceVoice >= 2_400L -> {
+                        endDictation(cancelled = false)
+                        break
+                    }
+                    !speechHeardInTurn && sinceStart >= 9_000L -> {
+                        endDictation(cancelled = true)
+                        if (talkModeActive.value) {
+                            talkStatusText.value = "Didn't catch speech — tap Speak and talk naturally."
+                        } else {
+                            toast("No speech heard")
+                        }
+                        break
+                    }
+                    sinceStart >= 45_000L -> {
+                        endDictation(cancelled = false)
+                        break
+                    }
+                }
+            }
+        }
+    }
+
     private fun endDictation(cancelled: Boolean) {
         if (!dictating) return
+        autoStopJob?.cancel()
         dictating = false
         audioLevel.value = 0f
         if (cancelled) {
@@ -1209,6 +1311,9 @@ class OverlayService : Service() {
             characterState.value = CharacterState.Thinking
             flowStatus.value = FlowStatus.Transcribing
             liveStageMessage.value = "Finalizing speech…"
+            if (talkModeActive.value) {
+                talkStatusText.value = "Understanding speech…"
+            }
             engine.stopAndFinalize()
         }
     }
@@ -1222,12 +1327,24 @@ class OverlayService : Service() {
         processingJob = scope.launch {
             characterState.value = CharacterState.Thinking
             flowStatus.value = FlowStatus.Transcribing
-            val s = settingsState.value
+            val baseSettings = settingsState.value
+            val useBulletMode = bulletDictationOnce
+            bulletDictationOnce = false
+            val s = if (useBulletMode) baseSettings.copy(aiPolishEnabled = true) else baseSettings
             val processed = postProcessor.process(raw = raw, settings = s) { stage ->
                 liveStageMessage.value = stage
             }
             dismissLiveTranscriptWindow()
-            val text = processed.finalText
+            val text = processed.finalText.let { polished ->
+                if (useBulletMode && !polished.contains("\n• ")) {
+                    val items = polished.split(Regex("""(?<=[.!?])\s+|\s*;\s*"""))
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                    if (items.size > 1) items.joinToString("\n") { "• $it" } else "• $polished"
+                } else {
+                    polished
+                }
+            }
             if (text.isBlank()) {
                 showErrorState(SttError.EmptyResult.userMessage)
                 return@launch
@@ -1273,15 +1390,15 @@ class OverlayService : Service() {
         talkModeActive.value = true
         talkPromptText.value = ""
         talkReplyText.value = ""
-        talkStatusText.value = if (aiRepository.unavailableReason() != null) {
-            "Sign in inside Settings to talk with Flowba AI."
+        pendingTalkAction.value = null
+        val ready = aiRepository.unavailableReason() == null
+        talkStatusText.value = if (!ready) {
+            "Offline voice commands enabled (local actions work anytime)."
         } else {
-            "Hold the avatar to talk 1-to-1"
+            "Speak naturally or say a command (e.g. Open WhatsApp)!"
         }
         showTalkWindow()
-        if (aiRepository.isCloudReady()) {
-            beginDictation()
-        }
+        beginDictation(autoStopOnSilence = true)
     }
 
     private fun handleTalkResult(raw: String) {
@@ -1294,12 +1411,56 @@ class OverlayService : Service() {
             }
             talkPromptText.value = prompt
             talkReplyText.value = ""
+            pendingTalkAction.value = null
             talkStatusText.value = "Flowba is thinking…"
             characterState.value = CharacterState.Thinking
             flowStatus.value = FlowStatus.Transcribing
             showTalkWindow()
 
             val s = settingsState.value
+
+            // Direct phone control inside 1-to-1 Talk mode (e.g. "open WhatsApp", "set timer for 5 minutes").
+            val localCmd = CommandParser.parseLocal(prompt)
+            if (localCmd != null) {
+                val validated = ActionWhitelistValidator.validate(localCmd, usedAiParser = false).getOrNull()
+                if (validated != null) {
+                    val needsConfirm = validated.command.action == OperatorActionType.DIAL_CALL ||
+                        validated.command.action == OperatorActionType.COMPOSE_MESSAGE
+                    if (needsConfirm) {
+                        pendingTalkAction.value = validated
+                        val confirmMsg = "Ready: ${validated.summary}. Tap Confirm to continue."
+                        talkReplyText.value = confirmMsg
+                        talkStatusText.value = "Confirmation required for privacy & safety"
+                        showDoneState()
+                        if (s.voiceRepliesEnabled || talkModeActive.value) {
+                            lastStopWasBargeIn = false
+                            voiceSpeaker.speak(
+                                confirmMsg,
+                                localeTag = s.ttsLanguageTag,
+                                speed = s.ttsSpeed,
+                                voiceName = s.ttsVoiceName,
+                            )
+                        }
+                        return@launch
+                    }
+
+                    val execRes = executeTalkPhoneAction(prompt, validated, s)
+                    talkReplyText.value = execRes.detail
+                    talkStatusText.value = if (execRes.success) "Phone action executed" else "Action unavailable"
+                    if (execRes.success) showDoneState() else showErrorState(execRes.detail)
+                    if (s.voiceRepliesEnabled || talkModeActive.value) {
+                        lastStopWasBargeIn = false
+                        voiceSpeaker.speak(
+                            execRes.detail,
+                            localeTag = s.ttsLanguageTag,
+                            speed = s.ttsSpeed,
+                            voiceName = s.ttsVoiceName,
+                        )
+                    }
+                    return@launch
+                }
+            }
+
             val result = talkCoordinator.sendTurn(prompt, s) { delta ->
                 talkReplyText.value = delta
             }
@@ -1323,6 +1484,38 @@ class OverlayService : Service() {
                     talkStatusText.value = msg
                     showErrorState(msg)
                 }
+        }
+    }
+
+    private suspend fun executeTalkPhoneAction(
+        utterance: String,
+        validated: ValidatedAction,
+        settings: AppSettings,
+    ) = intentExecutor.execute(validated, accessibilityFallbackConsented = settings.operatorA11yFallbackConsented).also { res ->
+        runCatching {
+            operatorLogDao.insert(
+                OperatorLogEntity(
+                    createdAt = System.currentTimeMillis(),
+                    rawCommand = utterance,
+                    actionType = validated.command.action.name,
+                    summary = validated.summary,
+                    status = if (res.success) "executed" else "failed",
+                    detail = res.detail,
+                )
+            )
+        }
+    }
+
+    private fun confirmPendingTalkAction() {
+        val action = pendingTalkAction.value ?: return
+        pendingTalkAction.value = null
+        val prompt = talkPromptText.value.ifBlank { action.summary }
+        val s = settingsState.value
+        scope.launch {
+            val res = executeTalkPhoneAction(prompt, action, s)
+            talkReplyText.value = res.detail
+            talkStatusText.value = if (res.success) "Phone action executed" else "Action unavailable"
+            if (res.success) showDoneState() else showErrorState(res.detail)
         }
     }
 
@@ -1355,6 +1548,7 @@ class OverlayService : Service() {
                     val prompt by talkPromptText.collectAsState()
                     val reply by talkReplyText.collectAsState()
                     val status by talkStatusText.collectAsState()
+                    val pending by pendingTalkAction.collectAsState()
                     val st by characterState.collectAsState()
                     val cfg by settingsState.collectAsState()
                     if (active) {
@@ -1366,8 +1560,10 @@ class OverlayService : Service() {
                             isThinking = st == CharacterState.Thinking,
                             isSpeaking = st == CharacterState.Speaking,
                             handsFreeEnabled = cfg.handsFreeTalkEnabled,
+                            pendingActionLabel = pending?.let { "Confirm: ${it.summary}" },
+                            onConfirmAction = ::confirmPendingTalkAction,
                             onSpeakAgain = {
-                                if (dictating) endDictation(cancelled = false) else beginDictation()
+                                if (dictating) endDictation(cancelled = false) else beginDictation(autoStopOnSilence = true)
                             },
                             onStopVoice = {
                                 lastStopWasBargeIn = true
@@ -1471,7 +1667,6 @@ class OverlayService : Service() {
                     val stage by liveStageMessage.collectAsState()
                     val lvl by audioLevel.collectAsState()
                     val cfg by settingsState.collectAsState()
-                    val session by authRepository.session.collectAsState()
                     if (visible) {
                         LiveTranscriptPill(
                             state = st,
@@ -1480,7 +1675,7 @@ class OverlayService : Service() {
                             stageMessage = stage,
                             languageLabel = Languages.bySpeechTag(cfg.speechLanguage).label,
                             level = lvl,
-                            aiReady = cfg.aiPolishEnabled && session != null && aiRepository.unavailableReason() == null,
+                            aiReady = cfg.aiPolishEnabled && aiRepository.unavailableReason() == null,
                         )
                     }
                 }
@@ -1677,7 +1872,7 @@ class OverlayService : Service() {
     }
 
     private fun applyAvatarVisibility() {
-        val hide = pausedState.value || sensitiveHiddenState.value
+        val hide = pausedState.value || sensitiveHiddenState.value || quickMenuVisible.value
         rootView?.visibility = if (hide) View.GONE else View.VISIBLE
     }
 
@@ -1899,6 +2094,7 @@ class OverlayService : Service() {
         sleepJob?.cancel()
         monitorJob?.cancel()
         processingJob?.cancel()
+        autoStopJob?.cancel()
         statusResetJob?.cancel()
         translateJob?.cancel()
         rewriteJob?.cancel()
@@ -1928,7 +2124,7 @@ class OverlayService : Service() {
         private const val RECOVERY_CHANNEL_ID = "whisperflow_recovery"
         private const val NOTIFICATION_ID = 1001
         private const val RECOVERY_NOTIFICATION_ID = 1002
-        private const val LONG_PRESS_MS = 350L
+        private const val LONG_PRESS_MS = 220L
         private const val SLEEP_AFTER_MS = 90_000L
 
         const val ACTION_STOP = "com.whisperflow.ai.action.STOP"

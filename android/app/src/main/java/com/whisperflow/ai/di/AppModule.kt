@@ -6,6 +6,7 @@ import com.whisperflow.ai.BuildConfig
 import com.whisperflow.ai.core.ai.AiProvider
 import com.whisperflow.ai.core.ai.BackendAiProvider
 import com.whisperflow.ai.core.ai.LocalModel
+import com.whisperflow.ai.core.ai.SmartLocalModel
 import com.whisperflow.ai.core.ai.UnavailableLocalModel
 import com.whisperflow.ai.core.auth.AccessTokenProvider
 import com.whisperflow.ai.core.auth.AppConfig
@@ -46,12 +47,24 @@ object AppProvidesModule {
 
     @Provides
     @Singleton
-    fun provideAppConfig(): AppConfig = AppConfig(
-        backendUrl = BuildConfig.WHISPERFLOW_BACKEND_URL,
-        supabaseUrl = BuildConfig.WHISPERFLOW_SUPABASE_URL,
-        supabaseAnonKey = BuildConfig.WHISPERFLOW_SUPABASE_ANON_KEY,
-        googleWebClientId = BuildConfig.WHISPERFLOW_GOOGLE_WEB_CLIENT_ID,
-    )
+    fun provideAppConfig(@ApplicationContext context: Context): AppConfig {
+        val prefs = context.getSharedPreferences("flowba_client", Context.MODE_PRIVATE)
+        val existingId = prefs.getString("guest_client_id", null)
+        val guestId = if (!existingId.isNullOrBlank()) {
+            existingId
+        } else {
+            val created = "flowba-android-${java.util.UUID.randomUUID().toString().replace("-", "").take(16)}"
+            prefs.edit().putString("guest_client_id", created).apply()
+            created
+        }
+        return AppConfig(
+            backendUrl = BuildConfig.WHISPERFLOW_BACKEND_URL,
+            supabaseUrl = BuildConfig.WHISPERFLOW_SUPABASE_URL,
+            supabaseAnonKey = BuildConfig.WHISPERFLOW_SUPABASE_ANON_KEY,
+            googleWebClientId = BuildConfig.WHISPERFLOW_GOOGLE_WEB_CLIENT_ID,
+            guestClientId = guestId,
+        )
+    }
 
     @Provides
     @Singleton
@@ -121,7 +134,7 @@ abstract class AppBindsModule {
 
     @Binds
     @Singleton
-    abstract fun bindLocalModel(impl: UnavailableLocalModel): LocalModel
+    abstract fun bindLocalModel(impl: SmartLocalModel): LocalModel
 
     @Binds
     @Singleton

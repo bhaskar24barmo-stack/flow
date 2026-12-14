@@ -1,7 +1,7 @@
 package com.whisperflow.ai.core.auth
 
 /**
- * Runtime configuration populated from `BuildConfig` (which reads optional `local.properties`).
+ * Runtime configuration populated from `BuildConfig` and local device client ID.
  * Never contains service-role keys or AI provider secrets.
  */
 data class AppConfig(
@@ -9,6 +9,7 @@ data class AppConfig(
     val supabaseUrl: String,
     val supabaseAnonKey: String,
     val googleWebClientId: String,
+    val guestClientId: String = "flowba-android-guest",
 ) {
     val isBackendConfigured: Boolean
         get() = backendUrl.isNotBlank()

@@ -122,9 +122,9 @@ class WhisperInputMethodService : InputMethodService() {
             val next = !settings.aiPolishEnabled
             scope.launch { settingsRepository.setAiPolishEnabled(next) }
             if (next && !aiRepository.isCloudReady()) {
-                setStatus("Sign in inside Flow app to enable OpenRouter AI polish")
+                setStatus("Using offline WhisperFlow formatting (cloud unavailable)")
             } else {
-                setStatus(if (next) "OpenRouter AI Polish enabled" else "Raw speech mode (AI Polish off)")
+                setStatus(if (next) "Flowba AI Polish enabled" else "Raw speech mode (AI Polish off)")
             }
         }
 
@@ -379,7 +379,7 @@ class WhisperInputMethodService : InputMethodService() {
         val ready = aiRepository.isCloudReady()
         aiButton?.text = when {
             enabled && ready -> "AI: ON ✨"
-            enabled -> "AI: Sign in"
+            enabled -> "AI: Local"
             else -> "AI: OFF"
         }
         aiButton?.setTextColor(

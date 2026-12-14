@@ -316,6 +316,8 @@ fun TalkReplyBubble(
     isThinking: Boolean,
     isSpeaking: Boolean,
     handsFreeEnabled: Boolean,
+    pendingActionLabel: String? = null,
+    onConfirmAction: () -> Unit = {},
     onSpeakAgain: () -> Unit,
     onStopVoice: () -> Unit,
     onToggleHandsFree: () -> Unit,
@@ -424,6 +426,16 @@ fun TalkReplyBubble(
                 )
             }
 
+            if (!pendingActionLabel.isNullOrBlank()) {
+                Button(
+                    onClick = onConfirmAction,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().height(36.dp),
+                ) {
+                    Text(pendingActionLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -443,7 +455,7 @@ fun TalkReplyBubble(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.height(32.dp),
                     ) {
-                        Text(if (isListening) "Stop Mic" else "Speak", style = MaterialTheme.typography.labelSmall)
+                        Text(if (isListening) "Send Now" else "Speak", style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 OutlinedButton(
