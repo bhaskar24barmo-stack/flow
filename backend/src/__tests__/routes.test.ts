@@ -315,4 +315,38 @@ describe("API Route Handlers & Services", () => {
     expect(sse).toContain('"model":"fallback-model"');
     expect(sse).toContain("Hi there, ready to help.");
   });
+
+  it("allows passwordless Flowba Android clients via X-Flowba-Client header", async () => {
+    const req = new Request("https://example.com/api/v1/ai/rewrite", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Flowba-Client": "flowba-android-unit-1234",
+      },
+      body: JSON.stringify({ text: "um first buy milk second buy bread", mode: "polish" }),
+    });
+
+    const res = await handleUnaryAiRequest({
+      req,
+      route: "/api/v1/ai/rewrite",
+      schema: rewriteRequestSchema,
+      buildMessages: (input) => buildRewriteMessages(input),
+      formatResponse: (input, result, requestId) => ({
+        text: result.text,
+        mode: input.mode,
+        model: result.model,
+        requestId,
+      }),
+      deps: {
+        getAiClient: () => ({
+          provider: createMockProvider(),
+          config: { provider: "mock", model: "model-x", timeoutMs: 5000 },
+        }),
+      },
+    });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.text).toBe("Processed with model-x");
+  });
 });

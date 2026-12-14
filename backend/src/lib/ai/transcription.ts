@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { authenticateRequest } from "@/lib/auth";
+import { authenticateAppOrUser } from "@/lib/auth";
 import { getRequiredEnv, getRuntimeLimits } from "@/lib/config";
 import { AppError, jsonError, normalizeError } from "@/lib/errors";
 import { logApiEvent } from "@/lib/logger";
 import {
   aiBurstLimiter,
-  defaultUsageStore,
   enforceRateAndQuota,
+  resolveUsageStore,
   type InMemoryRateLimiter,
   type UsageStore,
 } from "@/lib/rate-limit";
@@ -80,14 +80,14 @@ export async function handleAudioTranscriptionRequest(
 
   try {
     const limits = getRuntimeLimits();
-    const user = await authenticateRequest(req, deps?.verifyToken);
+    const user = await authenticateAppOrUser(req, deps?.verifyToken);
     userId = user.userId;
 
     const { day } = await enforceRateAndQuota({
       userId,
       limits,
       rateLimiter: deps?.rateLimiter ?? aiBurstLimiter,
-      usageStore: deps?.usageStore ?? defaultUsageStore,
+      usageStore: deps?.usageStore,
     });
 
     let form: FormData;
@@ -231,7 +231,7 @@ export async function handleAudioTranscriptionRequest(
         : "auto");
     const latencyMs = Date.now() - startedAt;
 
-    const usageStore = deps?.usageStore ?? defaultUsageStore;
+    const usageStore = resolveUsageStore(userId, deps?.usageStore);
     await usageStore.incrementDailyUsage(userId, day, {
       requests: 1,
       tokensIn: 0,

@@ -7,13 +7,13 @@ Base URL (local): `http://localhost:3000/api/v1`
 
 ## Authentication
 
-All `/api/v1/ai/*` and `/api/v1/account` endpoints require a valid Supabase user access token in the `Authorization` header:
+All `/api/v1/account` endpoints require a valid Supabase user access token in the `Authorization` header:
 
 ```http
 Authorization: Bearer <supabase_access_token>
 ```
 
-The server verifies the token via Supabase Auth (`supabase.auth.getUser(token)`). Missing, malformed, or expired tokens return `401 UNAUTHORIZED`.
+For `/api/v1/ai/*` and `/api/v1/stt`, clients may present either `Authorization: Bearer <supabase_access_token>` OR a passwordless app installation identifier header (`X-Flowba-Client: <6-96 alphanumeric/_/- chars>`), allowing zero-sign-up voice conversation, dictation polish, and Groq Whisper transcription while still enforcing strict RPM burst and daily quotas per client. Missing, malformed, or expired credentials return `401 UNAUTHORIZED`.
 
 > **Security note:** The Android app authenticates users using only the public Supabase anon key and sends the resulting JWT to this backend. AI provider keys and the Supabase service-role key stay exclusively on the server.
 

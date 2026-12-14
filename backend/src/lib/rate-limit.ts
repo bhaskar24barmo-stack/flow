@@ -162,6 +162,55 @@ export class SupabaseUsageStore implements UsageStore {
 
 export const defaultUsageStore = new SupabaseUsageStore();
 
+class InMemoryGuestUsageStore implements UsageStore {
+  private readonly usageMap = new Map<string, DailyUsage>();
+
+  async getDailyUsage(userId: string, day: string): Promise<DailyUsage> {
+    const key = `${userId}:${day}`;
+    return (
+      this.usageMap.get(key) ?? {
+        userId,
+        day,
+        requests: 0,
+        tokensIn: 0,
+        tokensOut: 0,
+      }
+    );
+  }
+
+  async incrementDailyUsage(
+    userId: string,
+    day: string,
+    delta: UsageDelta
+  ): Promise<void> {
+    const key = `${userId}:${day}`;
+    const existing = await this.getDailyUsage(userId, day);
+    this.usageMap.set(key, {
+      userId,
+      day,
+      requests: existing.requests + delta.requests,
+      tokensIn: existing.tokensIn + delta.tokensIn,
+      tokensOut: existing.tokensOut + delta.tokensOut,
+    });
+    if (this.usageMap.size > 10_000) {
+      for (const mapKey of this.usageMap.keys()) {
+        if (!mapKey.endsWith(`:${day}`)) {
+          this.usageMap.delete(mapKey);
+        }
+      }
+    }
+  }
+}
+
+export const guestUsageStore = new InMemoryGuestUsageStore();
+
+export function resolveUsageStore(userId: string, customStore?: UsageStore): UsageStore {
+  if (customStore && customStore !== defaultUsageStore) {
+    return customStore;
+  }
+  return userId.startsWith("guest:") ? guestUsageStore : defaultUsageStore;
+}
+
 export async function enforceRateAndQuota(params: {
   userId: string;
   limits: RuntimeLimits;
@@ -173,9 +222,10 @@ export async function enforceRateAndQuota(params: {
     userId,
     limits,
     rateLimiter = aiBurstLimiter,
-    usageStore = defaultUsageStore,
+    usageStore,
     now = new Date(),
   } = params;
+  const effectiveStore = resolveUsageStore(userId, usageStore);
 
   const burst = rateLimiter.consume(userId, limits.rateLimitRpm, now.getTime());
   if (!burst.allowed) {
@@ -188,7 +238,7 @@ export async function enforceRateAndQuota(params: {
   }
 
   const day = getUtcDay(now);
-  const usage = await usageStore.getDailyUsage(userId, day);
+  const usage = await effectiveStore.getDailyUsage(userId, day);
 
   if (usage.requests >= limits.dailyRequestLimit) {
     throw new AppError(

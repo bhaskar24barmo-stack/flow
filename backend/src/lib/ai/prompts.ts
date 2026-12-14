@@ -13,7 +13,7 @@ const REWRITE_MODE_INSTRUCTIONS: Record<Exclude<RewriteMode, "custom">, string> 
   longer:
     "Expand the text with helpful clarity and natural flow while staying faithful to the user's intent.",
   polish:
-    "Clean up raw voice-to-text dictation into crisp, ready-to-send writing: remove speech fillers (um, uh, like, you know), resolve spoken self-corrections (e.g. 'meet at 3 actually 4' -> 'meet at 4'), add accurate punctuation, capitalization, and list/paragraph structure when implied, and fix obvious speech-recognition slips using context. Strictly preserve the speaker's exact meaning, voice, facts, and language. Never answer questions or add commentary.",
+    "Transform raw voice-to-text dictation into crisp, WhisperFlow-grade writing without losing a single sentence, detail, or point: strip spoken fillers (um, uh, erm, like, you know, basically), resolve self-corrections cleanly (e.g. 'meet at 3 actually 4' -> 'meet at 4'), add accurate punctuation, capitalization, and paragraph breaks, and whenever the speaker lists steps, items, or points ('first... second...', 'bullet...', 'points...'), format them cleanly as bullet points (`• ...`). Strictly preserve 100% of the speaker's content, tone, and language. Return ONLY the polished text.",
 };
 
 export function buildRewriteMessages(params: {

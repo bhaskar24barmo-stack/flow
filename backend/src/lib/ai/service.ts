@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
-import { authenticateRequest } from "@/lib/auth";
+import { authenticateAppOrUser } from "@/lib/auth";
 import { getRuntimeLimits, type AiRuntimeConfig } from "@/lib/config";
 import { AppError, jsonError, normalizeError } from "@/lib/errors";
 import { logApiEvent } from "@/lib/logger";
 import {
   aiBurstLimiter,
-  defaultUsageStore,
   enforceRateAndQuota,
+  resolveUsageStore,
   type InMemoryRateLimiter,
   type UsageStore,
 } from "@/lib/rate-limit";
@@ -52,7 +52,7 @@ export async function handleUnaryAiRequest<TInput, TOutput>(params: {
 
   try {
     const limits = getRuntimeLimits();
-    const user = await authenticateRequest(params.req, params.deps?.verifyToken);
+    const user = await authenticateAppOrUser(params.req, params.deps?.verifyToken);
     userId = user.userId;
 
     const input = await parseJsonBody(
@@ -65,7 +65,7 @@ export async function handleUnaryAiRequest<TInput, TOutput>(params: {
       userId,
       limits,
       rateLimiter: params.deps?.rateLimiter ?? aiBurstLimiter,
-      usageStore: params.deps?.usageStore ?? defaultUsageStore,
+      usageStore: params.deps?.usageStore,
     });
 
     const { provider, config } = (
@@ -101,7 +101,7 @@ export async function handleUnaryAiRequest<TInput, TOutput>(params: {
       throw lastErr instanceof Error ? lastErr : new AppError("PROVIDER_ERROR", 502, "AI provider failed.");
     }
 
-    const usageStore = params.deps?.usageStore ?? defaultUsageStore;
+    const usageStore = resolveUsageStore(userId, params.deps?.usageStore);
     await usageStore.incrementDailyUsage(userId, day, {
       requests: 1,
       tokensIn: result.tokensIn,
@@ -161,7 +161,7 @@ export async function handleStreamingChatRequest(params: {
 
   try {
     const limits = getRuntimeLimits();
-    const user = await authenticateRequest(params.req, params.deps?.verifyToken);
+    const user = await authenticateAppOrUser(params.req, params.deps?.verifyToken);
     userId = user.userId;
 
     const input = await parseJsonBody(
@@ -174,14 +174,14 @@ export async function handleStreamingChatRequest(params: {
       userId,
       limits,
       rateLimiter: params.deps?.rateLimiter ?? aiBurstLimiter,
-      usageStore: params.deps?.usageStore ?? defaultUsageStore,
+      usageStore: params.deps?.usageStore,
     });
 
     const { provider, config } = (
       params.deps?.getAiClient ?? getConfiguredAiClient
     )();
 
-    const usageStore = params.deps?.usageStore ?? defaultUsageStore;
+    const usageStore = resolveUsageStore(userId, params.deps?.usageStore);
     const chatMessages = buildChatMessages(input.messages, input.voiceMode);
     const candidateModels = resolveCandidateModels(config);
     const chatTemperature = input.voiceMode ? 0.45 : undefined;
