@@ -2,6 +2,7 @@ import { getAiRuntimeConfig, type AiRuntimeConfig } from "@/lib/config";
 import { AppError } from "@/lib/errors";
 import { AnthropicProvider } from "./anthropic";
 import { GeminiProvider } from "./gemini";
+import { GroqLlmProvider } from "./groq";
 import { OpenAiProvider } from "./openai";
 import { OpenRouterProvider } from "./openrouter";
 import type { LlmProvider } from "./types";
@@ -10,6 +11,7 @@ type ProviderFactory = () => LlmProvider;
 
 const PROVIDER_REGISTRY: Record<string, ProviderFactory> = {
   gemini: () => new GeminiProvider(),
+  groq: () => new GroqLlmProvider(),
   openai: () => new OpenAiProvider(),
   anthropic: () => new AnthropicProvider(),
   openrouter: () => new OpenRouterProvider(),

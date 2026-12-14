@@ -283,4 +283,33 @@ describe("AI Provider abstraction and implementations", () => {
       })
     ).rejects.toMatchObject({ code: "PROVIDER_TIMEOUT", status: 504 });
   });
+
+  it("resolves and calls Groq LLM provider using GROQ_API_KEY", async () => {
+    process.env.AI_PROVIDER = "groq";
+    process.env.AI_MODEL = "openai/gpt-oss-20b";
+    process.env.GROQ_API_KEY = "gsk-test-secret";
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "Groq reply ok" } }],
+          usage: { prompt_tokens: 8, completion_tokens: 4 },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const { provider, config } = getConfiguredAiClient();
+    expect(provider.name).toBe("groq");
+    const res = await provider.generate({
+      model: config.model,
+      messages: [{ role: "user", content: "Hi" }],
+      timeoutMs: 5000,
+    });
+    expect(res.text).toBe("Groq reply ok");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.groq.com/openai/v1/chat/completions",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
 });
