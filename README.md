@@ -7,6 +7,7 @@
 | Path | Purpose | Stack |
 |---|---|---|
 | [`/android`](android/README.md) | Native Android app (floating overlay, hold-to-talk STT, on-device translation, accessibility text insertion, Room history) | Kotlin, Jetpack Compose, Material 3, Room, ML Kit |
+| [`/desktop`](desktop/README.md) | Native Windows Desktop companion (transparent floating Kai/Hana/Creatures, rotatable half-circle dock, global hotkey, cross-app typing & PC control) | Electron, TypeScript, HTML5 Canvas, Vitest |
 | `/backend` | Backend API proxy for cloud AI/STT, auth verification, rate limiting, and web landing/download pages | Next.js App Router, TypeScript, Vercel |
 | `/supabase` | Postgres schema migrations, Row Level Security (RLS) policies, and Supabase CLI configuration | Supabase Postgres, SQL migrations |
 | `/docs` | Security, secrets handling, architecture, and operational documentation | Markdown |

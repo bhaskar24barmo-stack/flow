@@ -1,0 +1,56 @@
+{
+  "name": "flowba-ai-desktop",
+  "version": "1.2.1",
+  "description": "Flowba AI Desktop: Always-on floating Boy/Girl/Creature voice companion with hold-to-talk dictation, 1-on-1 AI Talk, rotatable half-circle dock, and safe PC control.",
+  "main": "dist/main/main.js",
+  "author": "Flowba AI",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc && node scripts/copy-assets.mjs",
+    "test": "vitest run",
+    "start": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win portable nsis --x64",
+    "pack:dir": "npm run build && electron-builder --dir"
+  },
+  "build": {
+    "appId": "com.flowba.ai.desktop",
+    "productName": "Flowba AI",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Flowba-AI-Desktop-Portable-v${version}-x64.${ext}"
+    },
+    "nsis": {
+      "artifactName": "Flowba-AI-Desktop-Setup-v${version}-x64.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.2.4"
+  }
+}

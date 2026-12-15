@@ -39,6 +39,8 @@ out/
 **/out/
 dist/
 **/dist/
+desktop/release/
+*.exe
 .vercel/
 **/.vercel/
 *.tsbuildinfo

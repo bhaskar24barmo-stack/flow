@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Flowba AI Desktop</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span>✨ Flowba AI Desktop</span>
+          <span class="pill-badge" id="health-badge">Checking AI…</span>
+        </div>
+        <nav class="nav-tabs">
+          <button class="nav-btn active" data-tab="home">Home</button>
+          <button class="nav-btn" data-tab="talk">Talk</button>
+          <button class="nav-btn" data-tab="history">History</button>
+          <button class="nav-btn" data-tab="settings">Settings</button>
+        </nav>
+      </header>
+
+      <main class="content">
+        <!-- HOME -->
+        <section class="tab-panel active" id="tab-home">
+          <div class="glass-card">
+            <div class="hero-row">
+              <canvas id="preview-canvas" width="128" height="128"></canvas>
+              <div style="flex:1">
+                <div class="between">
+                  <div>
+                    <h2 id="hero-title" style="margin:0; font-size:20px;">Kai (Boy)</h2>
+                    <div class="muted" id="hero-desc">Playful companion who sits, runs, waves &amp; talks.</div>
+                  </div>
+                  <button class="btn" id="toggle-overlay-btn">Hide Companion</button>
+                </div>
+                <div class="chips-row" id="activity-chips">
+                  <button class="chip active" data-act="auto" data-st="idle">Auto</button>
+                  <button class="chip" data-act="sit" data-st="idle">Sit</button>
+                  <button class="chip" data-act="run" data-st="idle">Run</button>
+                  <button class="chip" data-act="wave" data-st="idle">Wave</button>
+                  <button class="chip" data-act="stand" data-st="listening">Listen</button>
+                  <button class="chip" data-act="stand" data-st="speaking">Speak</button>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:14px;">
+              <div class="muted">Choose Companion (Boy, Girl &amp; Creatures)</div>
+              <div class="char-grid" id="char-grid"></div>
+            </div>
+
+            <div style="margin-top:14px;">
+              <div class="muted">Color Style</div>
+              <div class="swatch-row" id="skin-swatches"></div>
+            </div>
+          </div>
+
+          <div class="glass-card">
+            <strong>How Flowba Desktop Works</strong>
+            <div class="guide-grid">
+              <div class="guide-tile">
+                <h4>Click Companion</h4>
+                <p>Opens the rotatable half-circle dock toward center screen.</p>
+              </div>
+              <div class="guide-tile">
+                <h4>Hold or Ctrl+Shift+Space</h4>
+                <p>Speaks to Groq Whisper, polishes, and types into any active app.</p>
+              </div>
+              <div class="guide-tile">
+                <h4>Talk 1-to-1 / Control</h4>
+                <p>Ask questions aloud or say "Open Instagram" / "Open Calculator".</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-card">
+            <div class="between" style="margin-bottom:8px;">
+              <strong>Instant PC Control &amp; Typing Test</strong>
+              <span class="muted">No account or login needed</span>
+            </div>
+            <div class="row" style="margin-bottom:10px;">
+              <input type="text" id="cmd-input" placeholder='Try "Open Instagram", "Open Notepad", "Open Wi-Fi settings"...' />
+              <button class="btn" id="run-cmd-btn">Run</button>
+            </div>
+            <div class="muted" id="cmd-status" style="margin-bottom:10px;"></div>
+            <textarea id="sandbox-text" rows="2" placeholder="Click inside here, press Ctrl+Shift+Space (or hold your floating companion) and speak..."></textarea>
+          </div>
+        </section>
+
+        <!-- TALK -->
+        <section class="tab-panel" id="tab-talk">
+          <div class="glass-card" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="between">
+              <div>
+                <strong>1-to-1 Voice &amp; AI Chat</strong>
+                <div class="muted">Replies speak aloud clearly and can also launch PC apps directly.</div>
+              </div>
+              <div class="row">
+                <button class="btn outline" id="studio-stop-tts-btn" style="display:none;">Stop Voice</button>
+                <button class="btn danger" id="clear-chat-btn">Clear Chat</button>
+              </div>
+            </div>
+            <div class="chat-box" id="chat-box"></div>
+            <div class="row">
+              <button class="btn outline" id="studio-mic-btn">🎙️ Speak</button>
+              <input type="text" id="chat-input" placeholder="Ask Flowba anything or say Open WhatsApp..." />
+              <button class="btn" id="chat-send-btn">Send</button>
+            </div>
+            <div class="muted" id="talk-status"></div>
+          </div>
+        </section>
+
+        <!-- HISTORY -->
+        <section class="tab-panel" id="tab-history">
+          <div class="glass-card">
+            <div class="between" style="margin-bottom:10px;">
+              <div>
+                <strong>On-Device History</strong>
+                <div class="muted">Stored locally in your user profile folder. Never uploaded automatically.</div>
+              </div>
+              <div class="row">
+                <button class="btn outline" id="export-history-btn">Copy JSON</button>
+                <button class="btn danger" id="clear-history-btn">Clear All</button>
+              </div>
+            </div>
+            <div id="history-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section class="tab-panel" id="tab-settings">
+          <div class="glass-card">
+            <div class="setting-row">
+              <div>
+                <strong>Companion Size</strong>
+                <div class="muted" id="size-val-label">112 px</div>
+              </div>
+              <input type="range" id="size-slider" min="76" max="150" value="112" style="width:180px;" />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Roaming on Desktop</strong>
+                <div class="muted">Companion walks/runs playfully along screen edges when idle.</div>
+              </div>
+              <input type="checkbox" id="roam-toggle" />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Auto-Type into Focused App</strong>
+                <div class="muted">Pastes dictation straight into the active cursor (fallback: clipboard).</div>
+              </div>
+              <input type="checkbox" id="autotype-toggle" />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>AI Polish (WhisperFlow Style)</strong>
+                <div class="muted">Removes fillers, fixes self-corrections &amp; formats bullet points.</div>
+              </div>
+              <input type="checkbox" id="polish-toggle" />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Voice Replies (TTS)</strong>
+                <div class="muted">Speak replies aloud in 1-to-1 Talk mode.</div>
+              </div>
+              <input type="checkbox" id="tts-toggle" />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Speech Language</strong>
+                <div class="muted">Language hint passed to Groq Whisper STT.</div>
+              </div>
+              <select id="lang-select" style="width:200px;"></select>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Global Hold/Toggle Hotkey</strong>
+                <div class="muted">Press anywhere in Windows to start/stop listening.</div>
+              </div>
+              <input type="text" id="shortcut-input" style="width:220px;" />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Backend Proxy URL</strong>
+                <div class="muted">Holds AI &amp; Groq keys server-side cleanly.</div>
+              </div>
+              <input type="text" id="backend-input" style="width:280px;" />
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script src="./studio.js"></script>
+  </body>
+</html>
