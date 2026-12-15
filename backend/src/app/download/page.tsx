@@ -46,14 +46,14 @@ export default async function DownloadPage() {
     <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 sm:py-20">
       <div className="max-w-3xl">
         <span className="inline-flex items-center rounded-full border border-electric/35 bg-electric/10 px-3 py-1 text-xs font-semibold text-electric-light">
-          Android 8.0+ (API 26+) • Beta APK
+          Android 8.0+ &amp; Windows Desktop • Beta Releases
         </span>
         <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
           Download Flowba AI
         </h1>
         <p className="mt-4 text-base leading-relaxed text-slate-300">
-          Get the latest Android APK directly from GitHub Releases and follow the quick physical
-          device setup guide below.
+          Get the latest Android APK and Windows Desktop companion app directly from GitHub
+          Releases, with Boy/Girl &amp; Creature avatars, rotatable half-circle dock, and instant voice typing.
         </p>
       </div>
 
@@ -113,6 +113,17 @@ export default async function DownloadPage() {
             >
               Full APK (ADB)
             </a>
+            {release.desktopDownloadUrl && (
+              <a
+                href={release.desktopDownloadUrl}
+                download={release.desktopExeName ?? "Flowba-AI-Desktop-x64.exe"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary"
+              >
+                Windows Desktop (.exe)
+              </a>
+            )}
             <a
               href={release.releasePageUrl}
               target="_blank"

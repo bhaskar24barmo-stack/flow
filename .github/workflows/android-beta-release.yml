@@ -68,3 +68,40 @@ jobs:
           files: |
             ${{ steps.pkg.outputs.sideload_apk }}
             ${{ steps.pkg.outputs.full_apk }}
+
+  publish-desktop-win:
+    name: Build & Attach Windows Desktop EXE
+    needs: publish-beta-apk
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build Desktop executables
+        working-directory: desktop
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run dist:win
+
+      - name: Resolve tag
+        id: tag
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ github.event.inputs.tag }}"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Attach Windows EXEs to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          files: desktop/release/*.exe

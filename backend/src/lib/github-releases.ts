@@ -9,6 +9,9 @@ export interface ReleaseInfo {
   fullApkName: string | null;
   fullApkSizeBytes: number | null;
   fullDownloadUrl: string;
+  desktopExeName: string | null;
+  desktopExeSizeBytes: number | null;
+  desktopDownloadUrl: string | null;
   releasePageUrl: string;
   actionsUrl: string;
   isFallback: boolean;
@@ -71,6 +74,9 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
     fullApkName: fallbackFullApkName,
     fullApkSizeBytes: null,
     fullDownloadUrl: directFallbackFullApkUrl,
+    desktopExeName: null,
+    desktopExeSizeBytes: null,
+    desktopDownloadUrl: null,
     releasePageUrl:
       configuredReleasesUrl && configuredReleasesUrl.startsWith("https://")
         ? configuredReleasesUrl
@@ -132,6 +138,12 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
     const fullAsset = apkAssets.find((asset) =>
       asset.name?.toLowerCase().includes("full")
     );
+    const exeAssets = (data.assets ?? []).filter((asset) =>
+      asset.name?.toLowerCase().endsWith(".exe")
+    );
+    const desktopAsset =
+      exeAssets.find((asset) => asset.name?.toLowerCase().includes("portable")) ??
+      exeAssets[0];
 
     const tagName = data.tag_name?.trim() || fallback.tagName;
     const version = data.name?.trim() || tagName;
@@ -151,6 +163,9 @@ export async function getLatestAndroidRelease(): Promise<ReleaseInfo> {
       fullDownloadUrl:
         fullAsset?.browser_download_url ||
         `https://github.com/${repo}/releases/download/${tagName}/whisperflow-ai-full-${tagName}.apk`,
+      desktopExeName: desktopAsset?.name ?? null,
+      desktopExeSizeBytes: typeof desktopAsset?.size === "number" ? desktopAsset.size : null,
+      desktopDownloadUrl: desktopAsset?.browser_download_url ?? null,
       releasePageUrl: data.html_url || releasesPageUrl,
       actionsUrl,
       isFallback: !sideloadAsset,
